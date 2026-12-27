@@ -427,6 +427,88 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /users:
+    get:
+      operationId: listUsers
+      summary: Everyone who works in the shop
+      responses:
+        "200":
+          description: By name, also those deactivated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserList" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Suma","mobile":"+919876543210","role":"STAFF","active":true,"version":0}]}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      operationId: addUser
+      summary: Add a person to the shop
+      description: They sign in with this number. `MOBILE_IN_USE` names the user who has it, who may be deactivated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserNew" }
+            example: {"name":"Suma","mobile":"9876543210","role":"STAFF"}
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Suma","mobile":"+919876543210","role":"STAFF","active":true,"version":0}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /users/{id}:
+    patch:
+      operationId: changeUser
+      summary: Change a user's name, number, role or access
+      description: A new number moves only this shop to the person with that number. Owners cannot change their own number.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserChange" }
+            example: {"version":0,"active":false}
+      responses:
+        "200":
+          description: The user now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Suma","mobile":"+919876543210","role":"STAFF","active":true,"version":0}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /users/{id}/sign-out:
+    post:
+      operationId: signOutUser
+      summary: Sign a user out of this shop on every phone
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: Signed out. They need a new OTP for this shop
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -804,6 +886,43 @@ components:
         component: { enum: [METAL, MAKING, STONE, HALLMARK, OTHER, LABOUR, PARTS], description: "JEWELLERY has METAL, MAKING, STONE, HALLMARK and OTHER. REPAIR has LABOUR, METAL, PARTS and OTHER. METAL includes wastage." }
         gstRate: { type: string, description: "Percent, 0 to 100, up to 2 decimals." }
         effectiveFrom: { type: string, format: date }
+
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, name, mobile, role, active, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mobile: { type: string, pattern: "^\\+91[6-9][0-9]{9}$" }
+        role: { enum: [OWNER, STAFF, GOLDSMITH] }
+        active: { type: boolean }
+        version: { $ref: "#/components/schemas/Version" }
+
+    UserList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/User" } }
+
+    UserNew:
+      type: object
+      required: [name, mobile, role]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        mobile: { type: string, description: "Indian number, with or without +91, 0, spaces or hyphens." }
+        role: { enum: [OWNER, STAFF, GOLDSMITH] }
+
+    UserChange:
+      type: object
+      required: [version]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        mobile: { type: string }
+        role: { enum: [OWNER, STAFF, GOLDSMITH] }
+        active: { type: boolean }
+        version: { $ref: "#/components/schemas/Version" }
 
     AppInfo:
       type: object
