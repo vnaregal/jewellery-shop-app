@@ -1,6 +1,8 @@
 package app.jewel.web;
 
+import app.jewel.signin.SignIn;
 import jakarta.servlet.DispatcherType;
+import java.time.Clock;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,7 +11,11 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.firewall.RequestRejectedHandler;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.json.JsonMapper;
@@ -22,10 +28,14 @@ class SecurityConfig implements WebMvcConfigurer {
     static final List<String> OPEN_CALLS = List.of(
             "GET /api/v1/app-info",
             "POST /api/v1/auth/otp/request",
-            "POST /api/v1/auth/otp/verify");
+            "POST /api/v1/auth/otp/verify",
+            "POST /api/v1/auth/pin");
 
     @Bean
-    SecurityFilterChain access(HttpSecurity http, JsonMapper json) throws Exception {
+    SecurityFilterChain access(HttpSecurity http, JsonMapper json, SignIn signIn, Clock clock) throws Exception {
+        PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
+        RequestMatcher open = new OrRequestMatcher(OPEN_CALLS.stream().map(call -> call.split(" "))
+                .map(p -> (RequestMatcher) paths.matcher(HttpMethod.valueOf(p[0]), p[1])).toList());
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -33,15 +43,12 @@ class SecurityConfig implements WebMvcConfigurer {
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> {
-                    a.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
-                    a.requestMatchers(HttpMethod.GET, "/health/live", "/health/ready").permitAll();
-                    for (String call : OPEN_CALLS) {
-                        String[] parts = call.split(" ");
-                        a.requestMatchers(HttpMethod.valueOf(parts[0]), parts[1]).permitAll();
-                    }
-                    a.anyRequest().authenticated();
-                })
+                .addFilterBefore(new TokenFilter(signIn, new SessionRateLimit(clock), open, json), AuthorizationFilter.class)
+                .authorizeHttpRequests(a -> a
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/health/live", "/health/ready").permitAll()
+                        .requestMatchers(open).permitAll()
+                        .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((request, response, x) ->
                                 Problem.of(401, "SESSION_ENDED").write(response, json))

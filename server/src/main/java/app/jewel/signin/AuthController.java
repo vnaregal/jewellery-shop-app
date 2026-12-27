@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/auth")
 class AuthController {
 
+    private static final String PIN = "[0-9]{4}";
+
     private final SignIn signIn;
     private final ClientAddress address;
 
@@ -38,6 +40,16 @@ class AuthController {
     @PostMapping("/otp/verify")
     SetupToken verifyOtp(@Valid @RequestBody OtpEntry body, HttpServletRequest request) {
         return new SetupToken(signIn.verifyOtp(body.requestId(), body.otp(), address.of(request)));
+    }
+
+    record PinEntry(@NotNull String setupToken, @NotNull @Pattern(regexp = PIN) String pin,
+            @NotNull @Pattern(regexp = "ANDROID|IOS") String platform, @Size(max = 100) String model) {
+    }
+
+    @Open
+    @PostMapping("/pin")
+    Opened setPin(@Valid @RequestBody PinEntry body, HttpServletRequest request) {
+        return signIn.setFirstPin(body.setupToken(), body.pin(), body.platform(), body.model(), address.of(request));
     }
 
     @Open

@@ -20,6 +20,7 @@ public class OtpRequests {
 
     public static final Duration WAIT = Duration.ofSeconds(30);
     static final Duration OTP_LIFE = Duration.ofMinutes(5);
+    private static final Duration SETUP_LIFE = Duration.ofMinutes(10);
     private static final Duration HOUR = Duration.ofHours(1);
     private static final int MAX_TRIES = 5;
     private static final int PER_NUMBER = 5;
@@ -92,6 +93,22 @@ public class OtpRequests {
     public boolean markUsed(JdbcClient c, UUID id, byte[] setupTokenHash) {
         return c.sql("update otp_request set used_at = :now, setup_token_hash = :h where id = :id and used_at is null")
                 .param("now", DbTime.of(clock.instant())).param("h", setupTokenHash).param("id", id).update() == 1;
+    }
+
+    /** Whose number was proved, and when. */
+    public record Proof(UUID userId, Instant otpAt) {
+    }
+
+    /** Uses up a setup token. Empty when it is unknown, used or too old. */
+    public Optional<Proof> useSetupToken(JdbcClient c, byte[] setupTokenHash) {
+        Instant now = clock.instant();
+        return c.sql("""
+                update otp_request set setup_used_at = :now
+                where setup_token_hash = :h and setup_used_at is null and used_at > :oldest
+                returning app_user_id, used_at
+                """).param("now", DbTime.of(now)).param("h", setupTokenHash)
+                .param("oldest", DbTime.of(now.minus(SETUP_LIFE)))
+                .query((r, n) -> new Proof(r.getObject("app_user_id", UUID.class), DbTime.read(r, "used_at"))).optional();
     }
 
     void smsStatus(JdbcClient c, UUID id, boolean sent) {

@@ -1,21 +1,29 @@
 package app.jewel.signin;
 
+import app.jewel.shared.access.Role;
 import app.jewel.shared.error.ApiException;
 import app.jewel.shared.tenant.PlainTx;
+import app.jewel.signin.internal.Devices;
 import app.jewel.signin.internal.Mobile;
 import app.jewel.signin.internal.OtpRequests;
+import app.jewel.signin.internal.OtpRequests.Proof;
 import app.jewel.signin.internal.OtpRequests.Try;
 import app.jewel.signin.internal.PeopleReader;
 import app.jewel.signin.internal.PeopleReader.Person;
+import app.jewel.signin.internal.PinRules;
 import app.jewel.signin.internal.Secrets;
+import app.jewel.signin.internal.Sessions;
+import app.jewel.signin.internal.Sessions.Live;
 import app.jewel.signin.internal.ShopAccess;
 import app.jewel.signin.internal.SignInLog;
 import app.jewel.signin.internal.SignInLog.Event;
 import app.jewel.signin.internal.SmsDispatch;
 import java.net.InetAddress;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /** Signing in and staying signed in (LLD 4). Each method runs its own transactions. */
@@ -25,14 +33,19 @@ public class SignIn {
     private final PlainTx plainTx;
     private final PeopleReader people;
     private final OtpRequests otps;
+    private final Devices devices;
+    private final Sessions sessions;
     private final Secrets secrets;
     private final SmsDispatch sms;
     private final SignInLog log;
 
-    SignIn(PlainTx plainTx, PeopleReader people, OtpRequests otps, Secrets secrets, SmsDispatch sms, SignInLog log) {
+    SignIn(PlainTx plainTx, PeopleReader people, OtpRequests otps, Devices devices, Sessions sessions, Secrets secrets,
+            SmsDispatch sms, SignInLog log) {
         this.plainTx = plainTx;
         this.people = people;
         this.otps = otps;
+        this.devices = devices;
+        this.sessions = sessions;
         this.secrets = secrets;
         this.sms = sms;
         this.log = log;
@@ -90,5 +103,91 @@ public class SignIn {
             throw new ApiException(401, "OTP_EXPIRED");
         }
         return setupToken;
+    }
+
+    /** Saves the PIN for this phone and signs in. The phone key in the answer is never shown again. */
+    public Opened setFirstPin(String setupToken, String pin, String platform, String model, InetAddress ip) {
+        if (PinRules.isEasy(pin)) {
+            throw new ApiException(400, "PIN_TOO_EASY");
+        }
+        String phoneKey = secrets.newToken();
+        UUID deviceId = UUID.randomUUID();
+        NewSession session = plainTx.run(c -> {
+            Proof proof = otps.useSetupToken(c, secrets.tokenHash(setupToken))
+                    .orElseThrow(() -> new ApiException(401, "OTP_EXPIRED"));
+            devices.add(c, deviceId, proof.userId(), secrets.tokenHash(phoneKey), secrets.pinHash(deviceId, pin),
+                    proof.otpAt(), platform, model);
+            log.write(c, Event.PIN_SET, proof.userId(), null, deviceId, ip);
+            return open(c, proof.userId(), deviceId, proof.otpAt());
+        });
+        return choices(session, phoneKey);
+    }
+
+    private record NewSession(UUID id, String token, UUID userId, Instant otpAt) {
+    }
+
+    private NewSession open(JdbcClient c, UUID userId, UUID deviceId, Instant otpAt) {
+        NewSession s = new NewSession(UUID.randomUUID(), secrets.newToken(), userId, otpAt);
+        sessions.add(c, s.id(), deviceId, secrets.tokenHash(s.token()));
+        return s;
+    }
+
+    /** What this person may open. When that is exactly one thing, it is opened. */
+    private Opened choices(NewSession session, String phoneKey) {
+        List<ShopAccess> shops = people.shopsOf(session.userId()).stream()
+                .filter(s -> s.openTo(session.otpAt())).toList();
+        boolean admin = people.isPlatformAdmin(session.userId());
+        List<ShopAccess> usable = shops.stream().filter(ShopAccess::usable).toList();
+        UUID chosen = null;
+        if (admin && usable.isEmpty()) {
+            plainTx.run(c -> {
+                sessions.choosePlatform(c, session.id());
+                return null;
+            });
+        } else if (!admin && usable.size() == 1) {
+            ShopAccess only = usable.getFirst();
+            chosen = only.membershipId();
+            plainTx.run(c -> {
+                sessions.chooseShop(c, session.id(), only);
+                return null;
+            });
+        }
+        List<ShopChoice> offered = shops.stream()
+                .map(s -> new ShopChoice(s.membershipId(), s.shopName(), s.role(), s.blocked())).toList();
+        return new Opened(phoneKey, session.token(), offered, admin, chosen);
+    }
+
+    /** The check on every request (LLD 4.4). Reads the membership anew, so a change counts from the next request. */
+    public Principal resolve(String token) {
+        Live s = plainTx.run(c -> sessions.find(c, secrets.tokenHash(token))).orElseThrow(SignIn::sessionEnded);
+        if (s.asPlatformAdmin()) {
+            if (!s.platformAdmin()) {
+                throw sessionEnded();
+            }
+            return new Principal(s.id(), s.deviceId(), s.userId(), null, null, Role.PLATFORM_ADMIN);
+        }
+        if (s.membershipId() == null) {
+            return new Principal(s.id(), s.deviceId(), s.userId(), null, null, null);
+        }
+        ShopAccess shop = people.shopsOf(s.userId()).stream()
+                .filter(m -> m.membershipId().equals(s.membershipId()) && m.openTo(s.otpAt()))
+                .findFirst().orElseThrow(SignIn::sessionEnded);
+        if (shop.blocked()) {
+            throw new ApiException(403, "SHOP_BLOCKED");
+        }
+        return new Principal(s.id(), s.deviceId(), s.userId(), shop.tenantId(), shop.membershipId(), shop.role());
+    }
+
+    private static ApiException sessionEnded() {
+        return new ApiException(401, "SESSION_ENDED");
+    }
+
+    public Me me(Principal p) {
+        if (p.membershipId() == null) {
+            return new Me(null, p.role(), null, List.of(), null);
+        }
+        ShopAccess shop = people.shopsOf(p.userId()).stream()
+                .filter(m -> m.membershipId().equals(p.membershipId())).findFirst().orElseThrow(SignIn::sessionEnded);
+        return new Me(shop.name(), shop.role(), new Me.Shop(shop.tenantId(), shop.shopName()), List.of(), shop.planEndsOn());
     }
 }

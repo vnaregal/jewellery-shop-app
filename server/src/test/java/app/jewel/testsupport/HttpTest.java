@@ -81,6 +81,39 @@ public abstract class HttpTest {
         return r.json().path("setupToken").asString("");
     }
 
+    /** What the app keeps after a sign-in. */
+    public record Phone(String phoneKey, String token) {
+    }
+
+    protected Response firstPin(String setupToken, String pin) {
+        return call("POST", "/api/v1/auth/pin", null,
+                Map.of("setupToken", setupToken, "pin", pin, "platform", "ANDROID", "model", "Test phone"));
+    }
+
+    /** A complete first sign-in on a new phone. */
+    protected Phone signIn(String mobile, String pin) {
+        Response r = firstPin(setupToken(mobile), pin);
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        return new Phone(r.json().path("phoneKey").asString(""), r.json().path("token").asString(""));
+    }
+
+    /** A new person with this role in a new shop. */
+    protected String newMember(String role) {
+        String mobile = newMobile();
+        fx.memberFor(fx.tenant(), fx.user(mobile), role);
+        return mobile;
+    }
+
+    protected String newAdministrator() {
+        String mobile = newMobile();
+        db.sql("update app_user set is_platform_admin = true where id = :id").param("id", fx.user(mobile)).update();
+        return mobile;
+    }
+
+    protected Response me(String token) {
+        return call("GET", "/api/v1/me", token, null);
+    }
+
     /** Runs the same call n times at the same moment. */
     protected static <T> List<T> atOnce(int n, Callable<T> work) {
         CountDownLatch go = new CountDownLatch(1);

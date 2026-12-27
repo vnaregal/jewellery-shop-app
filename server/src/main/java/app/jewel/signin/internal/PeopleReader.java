@@ -30,6 +30,11 @@ public class PeopleReader {
                 .query((r, n) -> new Person(r.getObject("id", UUID.class), r.getBoolean("is_platform_admin"))).optional());
     }
 
+    public boolean isPlatformAdmin(UUID userId) {
+        return plainTx.run(c -> c.sql("select is_platform_admin from app_user where id = :id").param("id", userId)
+                .query(Boolean.class).single());
+    }
+
     /** Every shop of this person, also those they may not use now, by shop name. */
     public List<ShopAccess> shopsOf(UUID userId) {
         return userTx.run(userId, PeopleReader::shops);

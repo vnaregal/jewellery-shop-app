@@ -1,6 +1,8 @@
 package testkit;
 
 import app.jewel.shared.access.Open;
+import app.jewel.shared.access.RequiresRole;
+import app.jewel.shared.access.Role;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.util.Map;
@@ -31,6 +33,13 @@ public class ProbeConfig {
     // Registered by being nested in the imported configuration.
     @RestController
     static class Probe {
+
+        /** Goes through the server's own access rules, unlike /test. */
+        @RequiresRole(Role.OWNER)
+        @GetMapping("/api/v1/probe/owner")
+        String owner() {
+            return "owner only";
+        }
 
         @Open
         @PostMapping("/test/body")
