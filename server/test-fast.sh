@@ -12,4 +12,5 @@ MAVEN_OPTS="-Xmx384m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Dorg.slf4j.simple
 grep -E "\[ERROR\]   |\[ERROR\] .*\.java" target/test-fast.log | cut -c1-240 | head -25
 [ $rc -ne 0 ] && grep -E "^Caused by" target/test-fast.log | sort -u | cut -c1-300 | head -5
 grep -E "Tests run:.*Skipped: [0-9]+$" target/test-fast.log | tail -1
+grep -q "Tests run:" target/test-fast.log || { echo "NO TESTS RAN"; grep ERROR target/test-fast.log | head -5 | cut -c1-300; [ $rc -eq 0 ] && rc=1; }
 exit $rc

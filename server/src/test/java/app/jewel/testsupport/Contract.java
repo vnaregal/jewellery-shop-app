@@ -47,7 +47,7 @@ public final class Contract {
     }
 
     /** Fails when a documented call gives an answer the file does not describe. */
-    void check(String method, String path, HttpTest.Response r) {
+    public void check(String method, String path, HttpTest.Response r) {
         String call = method + " " + path;
         if (!calls(false).contains(call)) {
             return; // a test-only call or an unknown path; ContractTest compares the paths themselves

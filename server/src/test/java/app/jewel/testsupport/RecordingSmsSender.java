@@ -22,7 +22,7 @@ public final class RecordingSmsSender implements SmsSender {
     public void sendOtp(String mobile, String otp) {
         counts.merge(mobile, 1, Integer::sum);
         if (fail.getAndSet(false)) {
-            throw new IllegalStateException("provider refused");
+            throw new IllegalStateException("provider refused " + mobile + " " + otp);
         }
         CountDownLatch latch = block.getAndSet(null);
         if (latch != null) {

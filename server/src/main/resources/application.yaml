@@ -8,6 +8,9 @@ spring:
     username: jewel_app
     hikari:
       maximum-pool-size: 10
+      data-source-properties:
+        # The detail can hold values from the row, such as a mobile number, and would reach the log.
+        logServerErrorDetail: false
       connection-init-sql: SET statement_timeout = '5s'; SET lock_timeout = '3s'
   flyway:
     # Flyway's own login: it owns the tables.

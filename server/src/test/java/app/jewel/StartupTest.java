@@ -56,7 +56,7 @@ class StartupTest {
 
     @Test
     void refusesToStartWithoutKeys() {
-        assertThatThrownBy(() -> start(Map.of("jewel.keys.pin.values.1", "")).close())
+        assertThatThrownBy(() -> start(Map.of("jewel.keys.pin.current", "9")).close())
                 .hasStackTraceContaining("jewel.keys.pin");
     }
 }

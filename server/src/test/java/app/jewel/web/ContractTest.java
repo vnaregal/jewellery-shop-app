@@ -1,6 +1,7 @@
 package app.jewel.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import app.jewel.shared.access.Open;
 import app.jewel.testsupport.Contract;
@@ -39,6 +40,17 @@ class ContractTest extends HttpTest {
     @Test
     void openPathsMatch() {
         assertThat(Contract.get().calls(true)).isNotEmpty().isEqualTo(served(true));
+    }
+
+    @Test
+    void anAnswerOutsideTheFileIsCaught() {
+        Response good = call("GET", "/api/v1/app-info", null, null);
+        for (Response bad : new Response[] {
+                new Response(200, "{\"minVersion\":\"1\",\"extra\":1}", good.headers()),
+                new Response(200, "{}", good.headers()),
+                new Response(418, good.body(), good.headers())}) {
+            assertThatThrownBy(() -> Contract.get().check("GET", "/api/v1/app-info", bad)).isInstanceOf(AssertionError.class);
+        }
     }
 
     @Test

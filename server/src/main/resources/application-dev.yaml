@@ -1,0 +1,21 @@
+# A developer's own computer. Every secret here is public, and the server refuses it in any other profile.
+server:
+  address: 127.0.0.1
+  port: 8090
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5440/jewel
+    password: dev-only-app
+  flyway:
+    password: dev-only-owner
+jewel:
+  platform-admin-mobile: "9000000009"
+  keys:
+    otp:
+      current: 1
+      values:
+        "1": REVWIE9OTFkgT1RQIGtleSwgcHVibGljLCBuZXZlciB1c2UgaXQgZm9yIHJlYWw=
+    pin:
+      current: 1
+      values:
+        "1": REVWIE9OTFkgUElOIGtleSwgcHVibGljLCBuZXZlciB1c2UgaXQgZm9yIHJlYWw=

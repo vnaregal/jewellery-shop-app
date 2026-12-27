@@ -1,13 +1,66 @@
-# Jewellery Shop server: foundation
+# Jewellery Shop server
 
-The database, the price calculation and the safe-saving plumbing that every later feature builds on.
-No HTTP endpoints yet. Spec: `docs/superpowers/specs/2026-12-27-server-foundation-design.md`.
+What works now: signing in (OTP, PIN, sessions, choice of shop), and below it the database, the price calculation and
+the safe-saving plumbing that later features build on. The calls are described in `api/openapi.yaml`.
+Specs: `docs/superpowers/specs/2026-12-27-server-foundation-design.md` and `2026-12-27-sign-in-design.md`.
+
+## Run it on your computer
+
+Needs **Docker running** and a **JDK 25** (see "Run the tests" about Windows certificates). From this folder:
+
+```
+docker compose up -d --wait
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+The server listens on http://127.0.0.1:8090 and the database on port 5440, both for this computer only. The `dev`
+profile (`application-dev.yaml`) prints each OTP on the console instead of sending an SMS. Its passwords and keys are
+public, and the server refuses them in any other profile. `docker compose down -v` deletes the database.
+
+Sign in as the platform administrator, whose number is set in the `dev` profile:
+
+```
+B=http://127.0.0.1:8090/api/v1; J="Content-Type: application/json"
+curl -s -H "$J" $B/auth/otp/request -d '{"mobile":"9000000009","installId":"my-computer"}'
+#   gives requestId. The server console shows: DEV SMS to +919000000009: 123456
+curl -s -H "$J" $B/auth/otp/verify -d '{"requestId":"<requestId>","otp":"<OTP>"}'
+#   gives setupToken
+curl -s -H "$J" $B/auth/pin -d '{"setupToken":"<setupToken>","pin":"2580","platform":"ANDROID"}'
+#   gives phoneKey and token
+curl -s -H "Authorization: Bearer <token>" $B/me
+curl -s -H "$J" $B/auth/pin/verify -d '{"phoneKey":"<phoneKey>","pin":"2580"}'
+#   opens the app again with the PIN alone
+```
+
+## Settings
+
+Set these as environment variables (`SPRING_DATASOURCE_URL`) or any other way Spring Boot reads settings.
+
+| Setting | Meaning |
+|---|---|
+| `spring.datasource.url`, `spring.datasource.password` | Database address, and the password of `jewel_app` |
+| `spring.flyway.password` | The password of `jewel_owner`, used only to update the tables at start |
+| `jewel.keys.otp.current`, `jewel.keys.otp.values.<n>` | The key number for new OTP hashes, and each key in base64, at least 32 bytes |
+| `jewel.keys.pin.current`, `jewel.keys.pin.values.<n>` | The same for PINs. **Losing a PIN key makes every person who used it start again with an OTP** |
+| `jewel.platform-admin-mobile` | Becomes the first platform administrator. No effect once there is one |
+| `jewel.review.mobile`, `jewel.review.code` | App store reviewer: a number with a fixed 6-digit code, for demonstration shops only |
+| `jewel.behind-load-balancer` | `true` only when a load balancer adds `X-Forwarded-For` |
+| `jewel.min-app-version` | Older app versions show only an update page |
+| `jewel.cleaning.enabled` | `false` stops the hourly and daily deletion of old sign-in rows |
+
+Make a key with `openssl rand -base64 32`. To replace one, add it under the next number and set `current` to that number.
+Keep the old key: an OTP key for a day, a PIN key until nobody uses it (`pin_hash` in `device` starts with `k<n>$`).
+
+**No SMS provider is connected yet.** Outside the `dev` profile the server refuses to start until there is an
+`SmsSender`. It also refuses to start without keys, or when its database login owns tables.
 
 ## Run the tests
 
 ```
 ./mvnw verify
 ```
+
+`./test-fast.sh` runs the same tests in two processes on one in-memory database, which is quicker for daily work.
 
 Needs **Docker running** (tests start PostgreSQL 18 with Testcontainers) and a **JDK 25** that Maven can find.
 
@@ -46,6 +99,13 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 | `TenantTxTest` | The shop setting lasts one transaction only, even on a reused connection; nesting is refused |
 | `NumberingTest` | 40 bills at the same moment, 10 failing: numbers 1 to 30, no gap or repeat (AC-12); new year restarts at 1; orders, repairs and sales start at 1001 and never restart |
 | `RequestKeysTest` | A repeated key returns the first answer; other details give `KEY_REUSED`; a concurrent repeat waits; a key with no stored answer is refused, never re-run (AC-14 base) |
+| `FirstSignInTest`, `PinTest` | First sign-in with OTP, then the PIN alone (AC-24); 5 wrong PINs lock the phone, also when 20 arrive at once (AC-25); a PIN works only on its own phone (AC-28) |
+| `OtpRequestTest`, `OtpVerifyTest` | The answer does not show who is registered (AC-26); every limit of LLD 4.5; OTP wrong, used, too old or out of tries (AC-25) |
+| `SessionTest` | Deactivated, signed out or blocked: refused on the next call on every phone (AC-27); time limits; refresh; sign-out |
+| `PipelineTest`, `ContractTest` | Every call is closed unless listed as open, one form for all errors, and every answer matches `api/openapi.yaml` |
+| `LogPrivacyTest` | No number, OTP, PIN, token or phone key in the log |
+| `StartupTest`, `DevSecretsCheckTest` | The server refuses to start unsafely |
+| `SetupAccountsTest`, `CleaningTest` | First administrator, review account, deletion of old rows |
 | `ArchitectureTest` | Module boundaries (Spring Modulith), SQL names only its own module's tables, pricing has no database dependency |
 
 ## Decisions made while building
@@ -57,5 +117,5 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 
 ## Not built yet
 
-Sign-in and SMS, HTTP APIs and the OpenAPI file, PDF documents and the Kannada check, the Flutter app, sales,
+The SMS provider, shop setup and the other HTTP calls, PDF documents and the Kannada check, the Flutter app, sales,
 repairs, reports, hosting and launch tests. Each is its own sub-project (spec section 1).

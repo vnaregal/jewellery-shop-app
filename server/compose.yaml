@@ -1,0 +1,20 @@
+# The development database. Reachable from this computer only.
+name: jewel-dev
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: jewel
+      POSTGRES_PASSWORD: dev-only-admin
+    ports:
+      - "127.0.0.1:5440:5432"
+    volumes:
+      - data:/var/lib/postgresql
+      - ./dev/init-roles.sql:/docker-entrypoint-initdb.d/init-roles.sql:ro
+    healthcheck:
+      # Over TCP: while the scripts run, the server listens on its socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "jewel"]
+      interval: 2s
+      retries: 30
+volumes:
+  data:
