@@ -29,7 +29,8 @@ class SecurityConfig implements WebMvcConfigurer {
             "GET /api/v1/app-info",
             "POST /api/v1/auth/otp/request",
             "POST /api/v1/auth/otp/verify",
-            "POST /api/v1/auth/pin");
+            "POST /api/v1/auth/pin",
+            "POST /api/v1/auth/pin/verify");
 
     @Bean
     SecurityFilterChain access(HttpSecurity http, JsonMapper json, SignIn signIn, Clock clock) throws Exception {
@@ -43,7 +44,8 @@ class SecurityConfig implements WebMvcConfigurer {
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(new TokenFilter(signIn, new SessionRateLimit(clock), open, json), AuthorizationFilter.class)
+                .addFilterBefore(new TokenFilter(signIn, new SessionRateLimit(clock), open,
+                        paths.matcher(HttpMethod.POST, "/api/v1/auth/pin"), json), AuthorizationFilter.class)
                 .authorizeHttpRequests(a -> a
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/health/live", "/health/ready").permitAll()

@@ -21,8 +21,10 @@ import app.jewel.signin.internal.SmsDispatch;
 import java.net.InetAddress;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -121,6 +123,53 @@ public class SignIn {
             return open(c, proof.userId(), deviceId, proof.otpAt());
         });
         return choices(session, phoneKey);
+    }
+
+    /** Opens the app on a phone that has a PIN. */
+    public Opened verifyPin(String phoneKey, String pin, InetAddress ip) {
+        Devices.Try entry = comparePin(c -> devices.countTry(c, secrets.tokenHash(phoneKey)), pin, ip);
+        NewSession session = plainTx.run(c -> {
+            if (!devices.resetTries(c, entry.deviceId())) {
+                throw new ApiException(401, "OTP_NEEDED");
+            }
+            log.write(c, Event.PIN_RIGHT, entry.userId(), null, entry.deviceId(), ip);
+            return open(c, entry.userId(), entry.deviceId(), entry.otpAt());
+        });
+        return choices(session, null);
+    }
+
+    public void changePin(Principal p, String currentPin, String newPin, InetAddress ip) {
+        if (PinRules.isEasy(newPin)) {
+            throw new ApiException(400, "PIN_TOO_EASY");
+        }
+        Devices.Try entry = comparePin(c -> devices.countTry(c, p.deviceId()), currentPin, ip);
+        String hash = secrets.pinHash(p.deviceId(), newPin);
+        plainTx.run(c -> {
+            if (!devices.resetTries(c, entry.deviceId())) {
+                throw new ApiException(401, "OTP_NEEDED");
+            }
+            devices.changePin(c, entry.deviceId(), hash);
+            log.write(c, Event.PIN_CHANGED, entry.userId(), p.tenantId(), entry.deviceId(), ip);
+            return null;
+        });
+    }
+
+    /** Returns only for the right PIN. The try is saved before comparing, so guesses at one moment all count. */
+    private Devices.Try comparePin(Function<JdbcClient, Optional<Devices.Try>> count, String pin, InetAddress ip) {
+        Devices.Try entry = plainTx.run(count).orElseThrow(() -> new ApiException(401, "OTP_NEEDED"));
+        if (secrets.pinMatches(entry.pinHash(), entry.deviceId(), pin)) {
+            return entry;
+        }
+        boolean locked = entry.triesLeft() == 0;
+        plainTx.run(c -> {
+            if (locked) {
+                devices.revoke(c, entry.deviceId());
+            }
+            log.write(c, locked ? Event.PIN_LOCKED : Event.PIN_WRONG, entry.userId(), null, entry.deviceId(), ip);
+            return null;
+        });
+        throw locked ? new ApiException(401, "PIN_LOCKED")
+                : new ApiException(401, "PIN_WRONG", Map.of("triesLeft", entry.triesLeft()));
     }
 
     private record NewSession(UUID id, String token, UUID userId, Instant otpAt) {

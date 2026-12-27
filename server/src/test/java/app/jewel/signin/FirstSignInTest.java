@@ -146,9 +146,7 @@ class FirstSignInTest extends HttpTest {
     void rateLimitOfOneSession() {
         String busy = signIn(newMember("STAFF"), "2580").token();
         String other = signIn(newMember("STAFF"), "2580").token();
-        for (int i = 0; i < 120; i++) {
-            assertThat(me(busy).status()).isEqualTo(200);
-        }
+        assertThat(atOnce(120, () -> me(busy).status())).containsOnly(200);
         clock.advance(Duration.ofSeconds(20));
         Response over = me(busy);
         assertThat(over.status()).isEqualTo(429);

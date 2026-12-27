@@ -97,6 +97,11 @@ public abstract class HttpTest {
         return new Phone(r.json().path("phoneKey").asString(""), r.json().path("token").asString(""));
     }
 
+    /** Opening the app on a phone that already has a PIN. */
+    protected Response enterPin(String phoneKey, String pin) {
+        return call("POST", "/api/v1/auth/pin/verify", null, Map.of("phoneKey", phoneKey, "pin", pin));
+    }
+
     /** A new person with this role in a new shop. */
     protected String newMember(String role) {
         String mobile = newMobile();

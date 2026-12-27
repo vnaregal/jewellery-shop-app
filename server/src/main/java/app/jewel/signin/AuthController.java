@@ -1,6 +1,7 @@
 package app.jewel.signin;
 
 import app.jewel.shared.access.Open;
+import app.jewel.shared.error.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -8,6 +9,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,14 +45,46 @@ class AuthController {
         return new SetupToken(signIn.verifyOtp(body.requestId(), body.otp(), address.of(request)));
     }
 
-    record PinEntry(@NotNull String setupToken, @NotNull @Pattern(regexp = PIN) String pin,
-            @NotNull @Pattern(regexp = "ANDROID|IOS") String platform, @Size(max = 100) String model) {
+    /** Either the first four, to set the first PIN on a phone, or the last two, to change it. */
+    record PinEntry(String setupToken, @Pattern(regexp = PIN) String pin,
+            @Pattern(regexp = "ANDROID|IOS") String platform, @Size(max = 100) String model,
+            @Pattern(regexp = PIN) String currentPin, @Pattern(regexp = PIN) String newPin) {
     }
 
     @Open
     @PostMapping("/pin")
-    Opened setPin(@Valid @RequestBody PinEntry body, HttpServletRequest request) {
-        return signIn.setFirstPin(body.setupToken(), body.pin(), body.platform(), body.model(), address.of(request));
+    ResponseEntity<Opened> setPin(@Valid @RequestBody PinEntry body, @AuthenticationPrincipal Principal person,
+            HttpServletRequest request) {
+        if ((body.setupToken() == null) == (body.currentPin() == null)) {
+            throw ApiException.invalidField("setupToken");
+        }
+        if (body.setupToken() != null) {
+            require("pin", body.pin());
+            require("platform", body.platform());
+            return ResponseEntity.ok(signIn.setFirstPin(body.setupToken(), body.pin(), body.platform(), body.model(),
+                    address.of(request)));
+        }
+        require("newPin", body.newPin());
+        if (person == null) {
+            throw new ApiException(401, "SESSION_ENDED");
+        }
+        signIn.changePin(person, body.currentPin(), body.newPin(), address.of(request));
+        return ResponseEntity.noContent().build();
+    }
+
+    private static void require(String field, String value) {
+        if (value == null) {
+            throw ApiException.invalidField(field);
+        }
+    }
+
+    record PinCheck(@NotBlank String phoneKey, @NotNull @Pattern(regexp = PIN) String pin) {
+    }
+
+    @Open
+    @PostMapping("/pin/verify")
+    Opened verifyPin(@Valid @RequestBody PinCheck body, HttpServletRequest request) {
+        return signIn.verifyPin(body.phoneKey(), body.pin(), address.of(request));
     }
 
     @Open

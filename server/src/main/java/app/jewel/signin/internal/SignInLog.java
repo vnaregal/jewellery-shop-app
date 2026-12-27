@@ -12,7 +12,8 @@ import org.springframework.stereotype.Component;
 public class SignInLog {
 
     public enum Event {
-        OTP_REQUESTED, OTP_RIGHT, OTP_WRONG, OTP_EXPIRED, PIN_SET
+        OTP_REQUESTED, OTP_RIGHT, OTP_WRONG, OTP_EXPIRED, PIN_SET,
+        PIN_RIGHT, PIN_WRONG, PIN_LOCKED, PIN_CHANGED
     }
 
     private final Clock clock;
