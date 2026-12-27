@@ -1,6 +1,7 @@
 package app.jewel.signin.internal;
 
 import app.jewel.shared.error.ApiException;
+import app.jewel.shared.time.DbTime;
 import java.net.InetAddress;
 import java.sql.Types;
 import java.time.Clock;

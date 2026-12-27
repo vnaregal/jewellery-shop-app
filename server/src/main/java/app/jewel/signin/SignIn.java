@@ -227,8 +227,9 @@ public class SignIn {
         return new Opened(phoneKey, session.token(), offered, admin, chosen);
     }
 
-    /** The check on every request (LLD 4.4). Reads the membership anew, so a change counts from the next request. */
-    public Principal resolve(String token) {
+    /** The check on every request (LLD 4.4). Reads the membership anew, so a change counts from the next request.
+     *  {@code alsoBlocked} is for the calls with which a person leaves a blocked shop. */
+    public Principal resolve(String token, boolean alsoBlocked) {
         Live s = plainTx.run(c -> sessions.find(c, secrets.tokenHash(token))).orElseThrow(SignIn::sessionEnded);
         if (s.asPlatformAdmin()) {
             if (!s.platformAdmin()) {
@@ -242,7 +243,7 @@ public class SignIn {
         ShopAccess shop = people.shopsOf(s.userId()).stream()
                 .filter(m -> m.membershipId().equals(s.membershipId()) && m.openTo(s.otpAt()))
                 .findFirst().orElseThrow(SignIn::sessionEnded);
-        if (shop.blocked()) {
+        if (shop.blocked() && !alsoBlocked) {
             throw new ApiException(403, "SHOP_BLOCKED");
         }
         return new Principal(s.id(), s.deviceId(), s.userId(), shop.tenantId(), shop.membershipId(), shop.role());

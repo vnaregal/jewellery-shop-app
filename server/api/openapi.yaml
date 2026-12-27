@@ -155,6 +155,7 @@ paths:
     post:
       operationId: selectShop
       summary: Choose a shop, or the platform administrator's work
+      description: Also works with a session in a blocked shop, to go to another one.
       requestBody:
         required: true
         content:
@@ -184,7 +185,7 @@ paths:
       operationId: logout
       summary: End the session
       description: |
-        `removePhone: true` also removes the PIN from this phone.
+        `removePhone: true` also removes the PIN from this phone. Also works in a blocked shop.
       requestBody:
         required: true
         content:

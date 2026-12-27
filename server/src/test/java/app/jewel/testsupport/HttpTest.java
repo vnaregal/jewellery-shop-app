@@ -115,6 +115,11 @@ public abstract class HttpTest {
         return mobile;
     }
 
+    protected static void refused(Response r, int status, String code) {
+        assertThat(r.status()).as(r.body()).isEqualTo(status);
+        assertThat(r.code()).isEqualTo(code);
+    }
+
     protected Response me(String token) {
         return call("GET", "/api/v1/me", token, null);
     }

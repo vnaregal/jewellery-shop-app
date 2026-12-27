@@ -37,6 +37,8 @@ class SecurityConfig implements WebMvcConfigurer {
         PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
         RequestMatcher open = new OrRequestMatcher(OPEN_CALLS.stream().map(call -> call.split(" "))
                 .map(p -> (RequestMatcher) paths.matcher(HttpMethod.valueOf(p[0]), p[1])).toList());
+        RequestMatcher leaving = new OrRequestMatcher(paths.matcher(HttpMethod.POST, "/api/v1/auth/logout"),
+                paths.matcher(HttpMethod.POST, "/api/v1/auth/select-shop"));
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -45,7 +47,7 @@ class SecurityConfig implements WebMvcConfigurer {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(new TokenFilter(signIn, new SessionRateLimit(clock), open,
-                        paths.matcher(HttpMethod.POST, "/api/v1/auth/pin"), json), AuthorizationFilter.class)
+                        paths.matcher(HttpMethod.POST, "/api/v1/auth/pin"), leaving, json), AuthorizationFilter.class)
                 .authorizeHttpRequests(a -> a
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/health/live", "/health/ready").permitAll()

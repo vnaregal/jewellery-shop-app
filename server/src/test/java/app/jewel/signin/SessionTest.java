@@ -43,11 +43,6 @@ class SessionTest extends HttpTest {
         return phone;
     }
 
-    private static void refused(Response r, int status, String code) {
-        assertThat(r.status()).as(r.body()).isEqualTo(status);
-        assertThat(r.code()).isEqualTo(code);
-    }
-
     private static List<String> shops(Response opened) {
         List<String> ids = new ArrayList<>();
         opened.json().path("shops").forEach(s -> ids.add(s.path("membershipId").asString("")));
@@ -114,6 +109,20 @@ class SessionTest extends HttpTest {
         refused(choose(opened.json().path("token").asString(""), inA), 403, "SHOP_BLOCKED");
         block(shopB);
         refused(enterPin(phone.phoneKey(), "2580"), 403, "SHOP_BLOCKED");
+    }
+
+    /** Plan rows cannot be changed, so a wrong end date is corrected by recording another. */
+    @Test
+    void planEndIsTheOneRecordedLast() {
+        UUID plan = UUID.randomUUID();
+        db.sql("insert into plan (id, name, monthly_price) values (:id, :n, 1)").param("id", plan).param("n", "P " + plan).update();
+        for (String[] row : new String[][] {{"2036-01-01", "2027-01-01T10:00:00Z"}, {"2027-12-31", "2027-01-02T10:00:00Z"}}) {
+            db.sql("""
+                    insert into subscription (tenant_id, plan_id, starts_on, ends_on, recorded_by, recorded_at)
+                    values (:t, :p, date '2027-01-01', cast(:end as date), :u, cast(:at as timestamptz))
+                    """).param("t", shopA).param("p", plan).param("end", row[0]).param("u", user).param("at", row[1]).update();
+        }
+        assertThat(me(inShopA().token()).json().path("planEndsOn").asString("")).isEqualTo("2027-12-31");
     }
 
     @Test

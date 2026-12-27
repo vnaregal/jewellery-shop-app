@@ -17,7 +17,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Turns the session token into the person making the request. An open call never looks at the token, except {@code eitherWay}:
- * that one works without a session, and with one does something else. */
+ * that one works without a session, and with one does something else. The calls in {@code leaving} also work in a blocked shop. */
 class TokenFilter extends OncePerRequestFilter {
 
     private static final String BEARER = "Bearer ";
@@ -26,14 +26,16 @@ class TokenFilter extends OncePerRequestFilter {
     private final SessionRateLimit limit;
     private final RequestMatcher open;
     private final RequestMatcher eitherWay;
+    private final RequestMatcher leaving;
     private final JsonMapper json;
 
     TokenFilter(SignIn signIn, SessionRateLimit limit, RequestMatcher open, RequestMatcher eitherWay,
-            JsonMapper json) {
+            RequestMatcher leaving, JsonMapper json) {
         this.signIn = signIn;
         this.limit = limit;
         this.open = open;
         this.eitherWay = eitherWay;
+        this.leaving = leaving;
         this.json = json;
     }
 
@@ -64,7 +66,8 @@ class TokenFilter extends OncePerRequestFilter {
 
     private Principal who(HttpServletRequest request) {
         try {
-            return signIn.resolve(request.getHeader("Authorization").substring(BEARER.length()));
+            return signIn.resolve(request.getHeader("Authorization").substring(BEARER.length()),
+                    leaving.matches(request));
         } catch (ApiException e) {
             if (eitherWay.matches(request)) {
                 return null; // an old token does not stop a first PIN

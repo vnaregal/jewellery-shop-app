@@ -4,6 +4,7 @@ import app.jewel.shared.access.Role;
 import app.jewel.shared.tenant.PlainTx;
 import app.jewel.shared.tenant.TenantTx;
 import app.jewel.shared.tenant.UserTx;
+import app.jewel.shared.time.DbTime;
 import app.jewel.signin.AllowedAction.StaffRules;
 import java.time.LocalDate;
 import java.util.List;
@@ -59,7 +60,8 @@ public class PeopleReader {
         return c.sql("""
                 select m.id, m.tenant_id, t.name as shop_name, m.name, m.role, m.active, t.status = 'BLOCKED' as blocked,
                        t.is_demo, m.signed_out_at,
-                       (select max(s.ends_on) from subscription s where s.tenant_id = m.tenant_id) as plan_ends_on
+                       (select s.ends_on from subscription s where s.tenant_id = m.tenant_id
+                        order by s.recorded_at desc, s.id desc limit 1) as plan_ends_on
                 from membership m
                 join tenant t on t.id = m.tenant_id
                 order by t.name, m.id

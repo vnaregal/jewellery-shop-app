@@ -1,6 +1,7 @@
 package app.jewel.signin.internal;
 
 import app.jewel.shared.tenant.PlainTx;
+import app.jewel.shared.time.DbTime;
 import java.time.Clock;
 import java.time.Duration;
 import org.springframework.scheduling.annotation.Scheduled;
