@@ -776,3 +776,29 @@ GRANT SELECT, INSERT, UPDATE ON plan, tenant, app_user, device, membership, shop
 GRANT SELECT, INSERT, UPDATE, DELETE ON session, otp_request, sign_in_log, attachment, request_key TO jewel_app;
 
 GRANT SELECT ON job_balance TO jewel_app;
+
+-- ===================== Database rules (HLD 6.2, LLD 3, 7) =====================
+
+-- One active bill for each job. A replacement is possible only after the first is cancelled or credited.
+CREATE UNIQUE INDEX one_active_invoice ON invoice (tenant_id, job_id) WHERE status = 'ISSUED';
+
+-- Frozen bills: after issue only the status and cancellation columns may change.
+CREATE FUNCTION invoice_frozen() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF (to_jsonb(NEW) - ARRAY['status', 'cancelled_at', 'cancelled_by', 'cancel_reason'])
+       IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['status', 'cancelled_at', 'cancelled_by', 'cancel_reason']) THEN
+        RAISE EXCEPTION 'issued invoice % is frozen', OLD.number USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER invoice_frozen BEFORE UPDATE ON invoice FOR EACH ROW EXECUTE FUNCTION invoice_frozen();
+
+-- A final weight that differs from the intake weight needs a reason (FR-REP-08).
+ALTER TABLE repair ADD CONSTRAINT repair_weight_reason
+    CHECK (final_weight IS NULL OR final_weight = intake_weight OR weight_reason IS NOT NULL);
+
+-- Numbers are unique within a shop.
+CREATE UNIQUE INDEX job_number_unique ON job (tenant_id, number) WHERE number IS NOT NULL;
+ALTER TABLE payment ADD CONSTRAINT payment_number_unique UNIQUE (tenant_id, number);
