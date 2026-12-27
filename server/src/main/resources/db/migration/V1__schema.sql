@@ -725,3 +725,54 @@ LEFT JOIN LATERAL (
 LEFT JOIN LATERAL (
     SELECT sum(pay.amount * pay.direction) AS net FROM payment pay
     WHERE pay.tenant_id = j.tenant_id AND pay.job_id = j.id) p ON true;
+
+-- ===================== Shop separation (LLD 3.2) =====================
+-- RLS is ENABLED, not FORCED: jewel_owner (migrations, test fixtures) owns the tables and bypasses it;
+-- jewel_app owns nothing and cannot bypass it.
+
+DO $$
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY[
+        'membership', 'shop_settings', 'carat', 'category', 'tax_rule', 'daily_rate', 'number_series',
+        'customer', 'job', 'price_calculation', 'stone_line', 'order_item', 'estimate_version', 'repair',
+        'repair_material', 'sale_item', 'assignment', 'progress_event', 'delivery',
+        'invoice', 'invoice_line', 'credit_note', 'credit_note_line', 'payment', 'old_gold',
+        'attachment', 'issued_document', 'audit_log', 'request_key']
+    LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('CREATE POLICY shop_only ON %I USING (tenant_id = current_tenant()) '
+                       'WITH CHECK (tenant_id = current_tenant())', t);
+    END LOOP;
+END $$;
+
+-- The person choosing a shop at sign-in can read their own memberships.
+CREATE POLICY own_memberships ON membership FOR SELECT
+    USING (app_user_id = nullif(current_setting('app.user_id', true), '')::uuid);
+
+-- ===================== What the server's account may do (LLD 3.3) =====================
+-- No default privileges: a table added later is closed until its migration grants it, and GrantsTest
+-- compares the real grants with expected-grants.csv.
+
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO jewel_app;
+GRANT EXECUTE ON FUNCTION current_tenant() TO jewel_app;
+
+-- Add only
+GRANT SELECT, INSERT ON subscription, platform_audit, tax_rule, daily_rate, price_calculation, stone_line,
+    estimate_version, repair_material, progress_event, delivery, invoice_line, credit_note, credit_note_line,
+    payment, old_gold, issued_document, audit_log TO jewel_app;
+
+-- Add, and change only status and cancellation columns
+GRANT SELECT, INSERT ON invoice TO jewel_app;
+GRANT UPDATE (status, cancelled_at, cancelled_by, cancel_reason) ON invoice TO jewel_app;
+
+-- Add and change
+GRANT SELECT, INSERT, UPDATE ON plan, tenant, app_user, device, membership, shop_settings, carat, category,
+    number_series, customer, job, order_item, repair, sale_item, assignment TO jewel_app;
+
+-- Add and change, and delete for the cleaning tasks
+GRANT SELECT, INSERT, UPDATE, DELETE ON session, otp_request, sign_in_log, attachment, request_key TO jewel_app;
+
+GRANT SELECT ON job_balance TO jewel_app;
