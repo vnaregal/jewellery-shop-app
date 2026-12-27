@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
-class PricingItemTest {
+public class PricingItemTest {
 
-    static BigDecimal bd(String s) {
+    public static BigDecimal bd(String s) {
         return new BigDecimal(s);
     }
 
@@ -28,7 +28,7 @@ class PricingItemTest {
                 Discount.none(), TaxRates.uniform(bd("3")));
     }
 
-    static ItemInput p2() {
+    public static ItemInput p2() {
         return item("10.900", "0.500", pct("8"), "10000.00", "500.00", "0.00", "2000.00", "0", "0",
                 Discount.none(), TaxRates.uniform(bd("3")));
     }

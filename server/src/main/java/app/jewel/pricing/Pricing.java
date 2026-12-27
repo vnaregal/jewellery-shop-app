@@ -56,17 +56,72 @@ public final class Pricing {
         }
         // 8. Subtotal
         BigDecimal subtotal = sum.subtract(discount);
-        // 9. GST (single rate only for now; mixed rates come with the grouping rule)
+        // 9. GST by rate group, with the discount shared between groups
         TaxRates t = in.tax();
-        if (t.metal().compareTo(t.making()) != 0 || t.metal().compareTo(t.stone()) != 0
-                || t.metal().compareTo(t.hallmark()) != 0 || t.metal().compareTo(t.other()) != 0) {
-            throw new UnsupportedOperationException("mixed GST rates");
-        }
-        BigDecimal half = round2(subtotal.multiply(t.metal()).divide(TWO_HUNDRED));
-        TaxGroup group = new TaxGroup(t.metal(), subtotal, half, half);
+        List<TaxGroup> groups = groupTax(List.of(
+                new Component(metal.add(wastageValue), t.metal()),
+                new Component(making, t.making()),
+                new Component(stone, t.stone()),
+                new Component(hallmark, t.hallmark()),
+                new Component(other, t.other())), discount);
+        BigDecimal cgst = sum(groups, TaxGroup::cgst);
+        BigDecimal sgst = sum(groups, TaxGroup::sgst);
         // 10. Item total
-        BigDecimal total = subtotal.add(half).add(half);
+        BigDecimal total = subtotal.add(cgst).add(sgst);
         return new ItemResult(net, wastageWeight, metal, wastageValue, making, minimumUsed, stone, discount,
-                subtotal, List.of(group), half, half, total);
+                subtotal, groups, cgst, sgst, total);
+    }
+
+    /** A part of a price and the GST percent that applies to it. */
+    record Component(BigDecimal amount, BigDecimal rate) {
+    }
+
+    static BigDecimal sum(List<TaxGroup> groups, java.util.function.Function<TaxGroup, BigDecimal> f) {
+        return groups.stream().map(f).reduce(round2(BigDecimal.ZERO), BigDecimal::add);
+    }
+
+    /**
+     * LLD 6.1 "Different GST rates": group parts by rate (parts worth nothing are left out), share the discount
+     * between groups in proportion to value, give any leftover paisa to the group with the lowest rate, then
+     * CGST = SGST = round2(taxable x rate / 200) for each group.
+     */
+    static List<TaxGroup> groupTax(List<Component> parts, BigDecimal discount) {
+        java.util.TreeMap<BigDecimal, BigDecimal> byRate = new java.util.TreeMap<>();
+        for (Component c : parts) {
+            if (c.amount().signum() > 0) {
+                byRate.merge(c.rate().stripTrailingZeros(), c.amount(), BigDecimal::add);
+            }
+        }
+        if (byRate.isEmpty()) {
+            byRate.put(parts.get(0).rate().stripTrailingZeros(), round2(BigDecimal.ZERO));
+        }
+        BigDecimal all = byRate.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        java.util.Map<BigDecimal, BigDecimal> share = new java.util.TreeMap<>();
+        BigDecimal given = BigDecimal.ZERO;
+        for (var e : byRate.entrySet()) {
+            BigDecimal s = all.signum() == 0 ? round2(BigDecimal.ZERO)
+                    : round2(discount.multiply(e.getValue()).divide(all, 10, RoundingMode.HALF_UP));
+            share.put(e.getKey(), s);
+            given = given.add(s);
+        }
+        BigDecimal lowest = byRate.firstKey();
+        share.merge(lowest, discount.subtract(given), BigDecimal::add);
+        List<TaxGroup> out = new java.util.ArrayList<>();
+        for (var e : byRate.entrySet()) {
+            BigDecimal taxable = round2(e.getValue().subtract(share.get(e.getKey())));
+            BigDecimal half = round2(taxable.multiply(e.getKey()).divide(TWO_HUNDRED));
+            out.add(new TaxGroup(e.getKey(), taxable, half, half));
+        }
+        return out;
+    }
+
+    /** Bill totals: add the items, then round the exact sum once to the nearest rupee (half up). */
+    public static InvoiceTotals invoiceTotals(List<ItemResult> items) {
+        BigDecimal taxable = items.stream().map(ItemResult::subtotal).reduce(round2(BigDecimal.ZERO), BigDecimal::add);
+        BigDecimal cgst = items.stream().map(ItemResult::cgst).reduce(round2(BigDecimal.ZERO), BigDecimal::add);
+        BigDecimal sgst = items.stream().map(ItemResult::sgst).reduce(round2(BigDecimal.ZERO), BigDecimal::add);
+        BigDecimal exact = taxable.add(cgst).add(sgst);
+        BigDecimal total = exact.setScale(0, RoundingMode.HALF_UP).setScale(2);
+        return new InvoiceTotals(taxable, cgst, sgst, total.subtract(exact), total);
     }
 }
