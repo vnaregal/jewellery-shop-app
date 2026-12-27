@@ -25,9 +25,21 @@ public final class Fixtures {
     }
 
     public UUID member(UUID tenant, String role) {
+        return memberFor(tenant, user(), role);
+    }
+
+    /** A person with a random Indian mobile number. */
+    public UUID user() {
+        return user("+919" + String.format("%09d", java.util.concurrent.ThreadLocalRandom.current().nextInt(1_000_000_000)));
+    }
+
+    public UUID user(String mobile) {
         UUID user = UUID.randomUUID();
-        o.sql("insert into app_user (id, mobile) values (:id, :m)").param("id", user)
-                .param("m", "+91" + (9000000000L + user.getLeastSignificantBits() % 999999999L + next())).update();
+        o.sql("insert into app_user (id, mobile) values (:id, :m)").param("id", user).param("m", mobile).update();
+        return user;
+    }
+
+    public UUID memberFor(UUID tenant, UUID user, String role) {
         UUID id = UUID.randomUUID();
         o.sql("insert into membership (tenant_id, id, app_user_id, name, role) values (:t, :id, :u, :n, :r)")
                 .param("t", tenant).param("id", id).param("u", user).param("n", role + next()).param("r", role).update();

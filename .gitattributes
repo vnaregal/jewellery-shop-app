@@ -7,3 +7,5 @@ mvnw text eol=lf
 *.md text eol=lf
 *.docx binary
 *.png binary
+*.xml text eol=lf
+*.yaml text eol=lf

@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: jewel-server
+  main:
+    banner-mode: "off"
+  datasource:
+    # The server's login. It owns nothing. Address and passwords come from the environment.
+    username: jewel_app
+    hikari:
+      maximum-pool-size: 10
+      connection-init-sql: SET statement_timeout = '5s'; SET lock_timeout = '3s'
+  flyway:
+    # Flyway's own login: it owns the tables.
+    user: jewel_owner
+server:
+  shutdown: graceful
