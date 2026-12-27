@@ -59,6 +59,12 @@ public class Devices {
         c.sql("update device set pin_hash = :h where id = :id").param("h", pinHash).param("id", id).update();
     }
 
+    /** When this phone last proved its number with an OTP. */
+    public Instant otpAt(JdbcClient c, UUID id) {
+        return c.sql("select otp_verified_at from device where id = :id").param("id", id)
+                .query((r, n) -> DbTime.read(r, "otp_verified_at")).single();
+    }
+
     /** Also ends every session of the phone, because the check on each request reads this. */
     public void revoke(JdbcClient c, UUID id) {
         c.sql("update device set revoked_at = :now where id = :id and revoked_at is null")

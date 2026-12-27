@@ -13,7 +13,8 @@ public class SignInLog {
 
     public enum Event {
         OTP_REQUESTED, OTP_RIGHT, OTP_WRONG, OTP_EXPIRED, PIN_SET,
-        PIN_RIGHT, PIN_WRONG, PIN_LOCKED, PIN_CHANGED
+        PIN_RIGHT, PIN_WRONG, PIN_LOCKED, PIN_CHANGED,
+        SIGNED_OUT, PHONE_REMOVED
     }
 
     private final Clock clock;

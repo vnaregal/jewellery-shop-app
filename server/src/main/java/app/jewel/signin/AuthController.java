@@ -1,6 +1,7 @@
 package app.jewel.signin;
 
 import app.jewel.shared.access.Open;
+import app.jewel.shared.access.SignedIn;
 import app.jewel.shared.error.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -79,6 +80,40 @@ class AuthController {
     }
 
     record PinCheck(@NotBlank String phoneKey, @NotNull @Pattern(regexp = PIN) String pin) {
+    }
+
+    /** One of the two: a shop, or {@code true} for the platform administrator's work. */
+    record ShopEntry(UUID membershipId, Boolean platform) {
+    }
+
+    @SignedIn
+    @PostMapping("/select-shop")
+    Me selectShop(@Valid @RequestBody ShopEntry body, @AuthenticationPrincipal Principal person) {
+        boolean platform = Boolean.TRUE.equals(body.platform());
+        if (platform == (body.membershipId() != null)) {
+            throw ApiException.invalidField("membershipId");
+        }
+        return platform ? signIn.choosePlatform(person) : signIn.chooseShop(person, body.membershipId());
+    }
+
+    record Refreshed(String token) {
+    }
+
+    @SignedIn
+    @PostMapping("/refresh")
+    Refreshed refresh(@AuthenticationPrincipal Principal person) {
+        return new Refreshed(signIn.refresh(person));
+    }
+
+    record Leave(@NotNull Boolean removePhone) {
+    }
+
+    @SignedIn
+    @PostMapping("/logout")
+    ResponseEntity<Void> logout(@Valid @RequestBody Leave body, @AuthenticationPrincipal Principal person,
+            HttpServletRequest request) {
+        signIn.logout(person, body.removePhone(), address.of(request));
+        return ResponseEntity.noContent().build();
     }
 
     @Open

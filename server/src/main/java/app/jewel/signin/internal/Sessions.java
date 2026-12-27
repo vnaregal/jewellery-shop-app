@@ -47,6 +47,17 @@ public class Sessions {
                 .param("id", id).update();
     }
 
+    /** The old token stops at once. The session's own time limit does not move. */
+    public void replaceToken(JdbcClient c, UUID id, byte[] tokenHash) {
+        c.sql("update session set token_hash = :h, token_issued_at = :now, last_seen_at = :now where id = :id")
+                .param("h", tokenHash).param("now", DbTime.of(clock.instant())).param("id", id).update();
+    }
+
+    public void end(JdbcClient c, UUID id) {
+        c.sql("update session set ended_at = :now where id = :id and ended_at is null")
+                .param("now", DbTime.of(clock.instant())).param("id", id).update();
+    }
+
     /** Checks the limits of LLD 4.4 that belong to the session and the phone. */
     public Optional<Live> find(JdbcClient c, byte[] tokenHash) {
         Instant now = clock.instant();

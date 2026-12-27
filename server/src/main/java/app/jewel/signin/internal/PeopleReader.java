@@ -2,7 +2,9 @@ package app.jewel.signin.internal;
 
 import app.jewel.shared.access.Role;
 import app.jewel.shared.tenant.PlainTx;
+import app.jewel.shared.tenant.TenantTx;
 import app.jewel.shared.tenant.UserTx;
+import app.jewel.signin.AllowedAction.StaffRules;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -19,10 +21,12 @@ public class PeopleReader {
 
     private final PlainTx plainTx;
     private final UserTx userTx;
+    private final TenantTx tenantTx;
 
-    PeopleReader(PlainTx plainTx, UserTx userTx) {
+    PeopleReader(PlainTx plainTx, UserTx userTx, TenantTx tenantTx) {
         this.plainTx = plainTx;
         this.userTx = userTx;
+        this.tenantTx = tenantTx;
     }
 
     public Optional<Person> findByMobile(String mobile) {
@@ -38,6 +42,16 @@ public class PeopleReader {
     /** Every shop of this person, also those they may not use now, by shop name. */
     public List<ShopAccess> shopsOf(UUID userId) {
         return userTx.run(userId, PeopleReader::shops);
+    }
+
+    public StaffRules staffRules(UUID tenantId) {
+        return tenantTx.run(tenantId, c -> c.sql("""
+                select staff_discount_limit > 0 as discount, staff_can_enter_rates, staff_can_view_reports,
+                       staff_can_change_charges
+                from shop_settings
+                """).query((r, n) -> new StaffRules(r.getBoolean("discount"), r.getBoolean("staff_can_enter_rates"),
+                r.getBoolean("staff_can_view_reports"), r.getBoolean("staff_can_change_charges")))
+                .optional().orElse(StaffRules.NONE));
     }
 
     /** Inside a transaction with the person set: row level security then shows only their own memberships. */

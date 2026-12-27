@@ -3,6 +3,7 @@ package app.jewel.signin;
 import app.jewel.shared.access.Role;
 import app.jewel.shared.error.ApiException;
 import app.jewel.shared.tenant.PlainTx;
+import app.jewel.signin.AllowedAction.StaffRules;
 import app.jewel.signin.internal.Devices;
 import app.jewel.signin.internal.Mobile;
 import app.jewel.signin.internal.OtpRequests;
@@ -23,6 +24,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -128,6 +130,7 @@ public class SignIn {
     /** Opens the app on a phone that has a PIN. */
     public Opened verifyPin(String phoneKey, String pin, InetAddress ip) {
         Devices.Try entry = comparePin(c -> devices.countTry(c, secrets.tokenHash(phoneKey)), pin, ip);
+        checkSomethingToOpen(entry);
         NewSession session = plainTx.run(c -> {
             if (!devices.resetTries(c, entry.deviceId())) {
                 throw new ApiException(401, "OTP_NEEDED");
@@ -136,6 +139,21 @@ public class SignIn {
             return open(c, entry.userId(), entry.deviceId(), entry.otpAt());
         });
         return choices(session, null);
+    }
+
+    private void checkSomethingToOpen(Devices.Try entry) {
+        List<ShopAccess> shops = openShops(entry.userId(), entry.otpAt());
+        if (shops.stream().anyMatch(ShopAccess::usable) || people.isPlatformAdmin(entry.userId())) {
+            return;
+        }
+        // The PIN was right, so this must not count towards locking the phone.
+        plainTx.run(c -> devices.resetTries(c, entry.deviceId()));
+        throw shops.isEmpty() ? new ApiException(401, "OTP_NEEDED") : new ApiException(403, "SHOP_BLOCKED");
+    }
+
+    /** The shops this phone may be offered, also blocked ones. */
+    private List<ShopAccess> openShops(UUID userId, Instant otpAt) {
+        return people.shopsOf(userId).stream().filter(s -> s.openTo(otpAt)).toList();
     }
 
     public void changePin(Principal p, String currentPin, String newPin, InetAddress ip) {
@@ -183,8 +201,7 @@ public class SignIn {
 
     /** What this person may open. When that is exactly one thing, it is opened. */
     private Opened choices(NewSession session, String phoneKey) {
-        List<ShopAccess> shops = people.shopsOf(session.userId()).stream()
-                .filter(s -> s.openTo(session.otpAt())).toList();
+        List<ShopAccess> shops = openShops(session.userId(), session.otpAt());
         boolean admin = people.isPlatformAdmin(session.userId());
         List<ShopAccess> usable = shops.stream().filter(ShopAccess::usable).toList();
         UUID chosen = null;
@@ -231,12 +248,69 @@ public class SignIn {
         return new ApiException(401, "SESSION_ENDED");
     }
 
+    public Me chooseShop(Principal p, UUID membershipId) {
+        Instant otpAt = plainTx.run(c -> devices.otpAt(c, p.deviceId()));
+        ShopAccess shop = openShops(p.userId(), otpAt).stream().filter(s -> s.membershipId().equals(membershipId))
+                .findFirst().orElseThrow(() -> new ApiException(404, "NOT_FOUND"));
+        if (shop.blocked()) {
+            throw new ApiException(403, "SHOP_BLOCKED");
+        }
+        plainTx.run(c -> {
+            sessions.chooseShop(c, p.sessionId(), shop);
+            return null;
+        });
+        return describe(shop);
+    }
+
+    public Me choosePlatform(Principal p) {
+        if (!people.isPlatformAdmin(p.userId())) {
+            throw new ApiException(403, "NOT_ALLOWED");
+        }
+        plainTx.run(c -> {
+            sessions.choosePlatform(c, p.sessionId());
+            return null;
+        });
+        return withoutShop(Role.PLATFORM_ADMIN);
+    }
+
+    /** Gives a new token for the same session. If the answer is lost, the PIN opens the app again. */
+    public String refresh(Principal p) {
+        String token = secrets.newToken();
+        plainTx.run(c -> {
+            sessions.replaceToken(c, p.sessionId(), secrets.tokenHash(token));
+            return null;
+        });
+        return token;
+    }
+
+    /** {@code removePhone} also makes the PIN useless on this phone. */
+    public void logout(Principal p, boolean removePhone, InetAddress ip) {
+        plainTx.run(c -> {
+            sessions.end(c, p.sessionId());
+            if (removePhone) {
+                devices.revoke(c, p.deviceId());
+            }
+            log.write(c, removePhone ? Event.PHONE_REMOVED : Event.SIGNED_OUT, p.userId(), p.tenantId(), p.deviceId(), ip);
+            return null;
+        });
+    }
+
+    private Me describe(ShopAccess shop) {
+        StaffRules rules = shop.role() == Role.STAFF ? people.staffRules(shop.tenantId()) : StaffRules.NONE;
+        return new Me(shop.name(), shop.role(), new Me.Shop(shop.tenantId(), shop.shopName()),
+                AllowedAction.of(shop.role(), rules), shop.planEndsOn());
+    }
+
+    private static Me withoutShop(Role role) {
+        return new Me(null, role, null, role == null ? Set.of() : AllowedAction.of(role, StaffRules.NONE), null);
+    }
+
     public Me me(Principal p) {
         if (p.membershipId() == null) {
-            return new Me(null, p.role(), null, List.of(), null);
+            return withoutShop(p.role());
         }
         ShopAccess shop = people.shopsOf(p.userId()).stream()
                 .filter(m -> m.membershipId().equals(p.membershipId())).findFirst().orElseThrow(SignIn::sessionEnded);
-        return new Me(shop.name(), shop.role(), new Me.Shop(shop.tenantId(), shop.shopName()), List.of(), shop.planEndsOn());
+        return describe(shop);
     }
 }

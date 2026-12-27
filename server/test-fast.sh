@@ -8,8 +8,8 @@ db=$(MSYS_NO_PATHCONV=1 docker run -d --rm -e POSTGRES_PASSWORD=test --tmpfs /va
   -c fsync=off -c synchronous_commit=off -c full_page_writes=off) || exit 1
 trap 'docker rm -f "$db" > /dev/null 2>&1' EXIT INT TERM
 export TEST_DB_SERVER="127.0.0.1:$(docker port "$db" 5432/tcp | head -1 | sed 's/.*://')"
-MAVEN_OPTS="-Xmx384m -XX:+UseSerialGC -XX:TieredStopAtLevel=1" ./run-mvn.sh -o test -DforkCount=2 -DreuseForks=true "$@" > target/test-fast.log 2>&1; rc=$?
-grep -E "^\[ERROR\]   |^\[ERROR\] .*\.java" target/test-fast.log | cut -c1-240 | head -25
+MAVEN_OPTS="-Xmx384m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Dorg.slf4j.simpleLogger.showDateTime=true -Dorg.slf4j.simpleLogger.dateTimeFormat=HH:mm:ss" ./run-mvn.sh -o test -Dtoolchain.skip=true -DforkCount=2 -DreuseForks=true "$@" > target/test-fast.log 2>&1; rc=$?
+grep -E "\[ERROR\]   |\[ERROR\] .*\.java" target/test-fast.log | cut -c1-240 | head -25
 [ $rc -ne 0 ] && grep -E "^Caused by" target/test-fast.log | sort -u | cut -c1-300 | head -5
 grep -E "Tests run:.*Skipped: [0-9]+$" target/test-fast.log | tail -1
 exit $rc
