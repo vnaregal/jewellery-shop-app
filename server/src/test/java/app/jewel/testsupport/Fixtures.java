@@ -24,6 +24,21 @@ public final class Fixtures {
         return id;
     }
 
+    /** A shop as the platform administrator makes it, but with one ornament type. State 29, without a GST number. */
+    public UUID shop() {
+        UUID t = tenant();
+        o.sql("""
+                insert into shop_settings (tenant_id, legal_name, address, state_code, phone, bill_prefix)
+                values (:t, 'Shop', 'Market Road', '29', '0836 000000', 'INV')
+                """).param("t", t).update();
+        o.sql("""
+                insert into carat (tenant_id, code, fineness, sort_order)
+                values (:t, '24K', 999.0, 1), (:t, '22K', 916.0, 2), (:t, '18K', 750.0, 3)
+                """).param("t", t).update();
+        o.sql("insert into category (tenant_id, name_en, hsn) values (:t, 'Chain', '7113')").param("t", t).update();
+        return t;
+    }
+
     public UUID member(UUID tenant, String role) {
         return memberFor(tenant, user(), role);
     }

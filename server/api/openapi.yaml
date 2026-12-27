@@ -3,7 +3,11 @@ info:
   title: Jewellery Shop API
   version: "1.0"
   description: |
-    Calls used by the mobile app. This part covers signing in (LLD 8.2).
+    Calls used by the mobile app. It covers signing in (LLD 8.2), the platform
+    administrator (8.3), and shop setup, rates and customers (8.4).
+
+    Money, weight and percent are text. A change sends only the fields to change, and the `version` that was read:
+    `null` clears a field that may be empty.
 
     Every answer has an `X-Request-Id` header. Every error has the form of `Problem`; the app shows its own Kannada
     or English text for `code`. New codes and new optional answer fields may be added without a new version.
@@ -216,6 +220,44 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /settings:
+    get:
+      operationId: getSettings
+      summary: The shop's settings, and what is still missing
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+              example: {"legalName":"Sri Lakshmi Jewellers","address":"Market Road\nHubballi","stateCode":"29","phone":"0836 555 0100","email":"shop@example.com","gstin":"29AABCT1332L1ZA","pan":"AABCT1332L","upiId":"srilakshmi@example","billTerms":["Check the weight before leaving the shop."],"billPrefix":"SLJ","dueDays":0,"invoiceCancelDays":1,"repairSac":"998722","staffDiscountLimit":"1000.00","staffCanEnterRates":false,"staffCanViewReports":false,"staffCanChangeCharges":false,"cashLimit":"200000.00","cashLimitAction":"BLOCK","panLimit":"200000.00","version":3,"setupMissing":["GST_RATES"],"warnings":[]}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    patch:
+      operationId: changeSettings
+      summary: Change the shop's settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SettingsChange" }
+            example: {"version":2,"billPrefix":"SLJ","email":null}
+      responses:
+        "200":
+          description: The settings now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+              example: {"legalName":"Sri Lakshmi Jewellers","address":"Market Road\nHubballi","stateCode":"29","phone":"0836 555 0100","email":"shop@example.com","gstin":"29AABCT1332L1ZA","pan":"AABCT1332L","upiId":"srilakshmi@example","billTerms":["Check the weight before leaving the shop."],"billPrefix":"SLJ","dueDays":0,"invoiceCancelDays":1,"repairSac":"998722","staffDiscountLimit":"1000.00","staffCanEnterRates":false,"staffCanViewReports":false,"staffCanChangeCharges":false,"cashLimit":"200000.00","cashLimitAction":"BLOCK","panLimit":"200000.00","version":3,"setupMissing":["GST_RATES"],"warnings":[]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
 components:
   securitySchemes:
@@ -233,8 +275,40 @@ components:
           examples:
             FIELD_INVALID:
               value: {"code":"FIELD_INVALID","status":400,"params":{},"fields":{"mobile":"INVALID"},"requestId":"4f1c9a7be02d5836"}
+            GSTIN_FORMAT:
+              value: {"code":"GSTIN_FORMAT","status":400,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            DATE_IN_PAST:
+              value: {"code":"DATE_IN_PAST","status":400,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             PIN_TOO_EASY:
               value: {"code":"PIN_TOO_EASY","status":400,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+    Conflict:
+      description: Does not fit with what is saved now
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            VERSION_CHANGED:
+              value: {"code":"VERSION_CHANGED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            NAME_IN_USE:
+              value: {"code":"NAME_IN_USE","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            MOBILE_IN_USE:
+              value: {"code":"MOBILE_IN_USE","status":409,"params":{"userId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","active":false},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            LAST_OWNER:
+              value: {"code":"LAST_OWNER","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            KEY_REUSED:
+              value: {"code":"KEY_REUSED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            OWNER_NEEDED:
+              value: {"code":"OWNER_NEEDED","status":409,"params":{"owners":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Ramesh"},{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","name":"Suma"}]},"fields":{},"requestId":"4f1c9a7be02d5836"}
+    Unprocessable:
+      description: Needs a reason or a confirmation
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            REASON_NEEDED:
+              value: {"code":"REASON_NEEDED","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            RATE_UNUSUAL:
+              value: {"code":"RATE_UNUSUAL","status":422,"params":{"lastRate":"10000.00"},"fields":{},"requestId":"4f1c9a7be02d5836"}
     TooLarge:
       description: The request body is over 16 KB
       content:
@@ -315,6 +389,8 @@ components:
           enum:
             - FIELD_INVALID
             - PIN_TOO_EASY
+            - GSTIN_FORMAT
+            - DATE_IN_PAST
             - SESSION_ENDED
             - OTP_WRONG
             - OTP_EXPIRED
@@ -324,6 +400,14 @@ components:
             - NOT_ALLOWED
             - SHOP_BLOCKED
             - NOT_FOUND
+            - VERSION_CHANGED
+            - NAME_IN_USE
+            - MOBILE_IN_USE
+            - LAST_OWNER
+            - KEY_REUSED
+            - OWNER_NEEDED
+            - REASON_NEEDED
+            - RATE_UNUSUAL
             - TOO_MANY_REQUESTS
             - SMS_UNAVAILABLE
             - UNEXPECTED
@@ -335,11 +419,105 @@ components:
           properties:
             retryAfterSeconds: { type: integer, minimum: 1 }
             triesLeft: { type: integer, minimum: 1 }
+            userId: { type: string, format: uuid }
+            active: { type: boolean }
+            owners: { type: array, items: { $ref: "#/components/schemas/Match" } }
+            lastRate: { $ref: "#/components/schemas/Money" }
         fields:
           type: object
           description: Request fields that cannot be used, and why.
           additionalProperties: { enum: [REQUIRED, INVALID] }
         requestId: { type: string, minLength: 1 }
+
+    Money:
+      type: string
+      pattern: "^[0-9]{1,12}\\.[0-9]{2}$"
+      description: Rupees with two decimals. In a request the decimals may be left out.
+
+    Version:
+      type: integer
+      minimum: 0
+      description: Goes up with every change. Send back the one that was read.
+
+    Match:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    Warning:
+      type: object
+      description: The record was saved. Tell the person all the same.
+      additionalProperties: false
+      required: [code, field, matches]
+      properties:
+        code: { enum: [GSTIN_CHECK, MOBILE_EXISTS] }
+        field: { type: string }
+        matches: { type: array, items: { $ref: "#/components/schemas/Match" }, description: Customers with the same mobile number. }
+
+    Settings:
+      type: object
+      additionalProperties: false
+      required: [legalName, address, stateCode, phone, email, gstin, pan, upiId, billTerms, billPrefix, dueDays, invoiceCancelDays, repairSac, staffDiscountLimit, staffCanEnterRates, staffCanViewReports, staffCanChangeCharges, cashLimit, cashLimitAction, panLimit, version, setupMissing, warnings]
+      properties:
+        legalName: { type: string, minLength: 1, maxLength: 200 }
+        address: { type: string, minLength: 1, maxLength: 500, description: May have several lines. }
+        stateCode: { type: string, description: "GST state code, 01 to 38 or 97." }
+        phone: { type: string, maxLength: 25 }
+        email: { type: [string, "null"] }
+        gstin: { type: [string, "null"], description: Empty when the shop is not registered for GST. }
+        pan: { type: [string, "null"], description: Filled from the GST number when empty. }
+        upiId: { type: [string, "null"] }
+        billTerms: { type: array, maxItems: 5, items: { type: string, maxLength: 200 } }
+        billPrefix: { type: string, minLength: 1, maxLength: 3 }
+        dueDays: { type: integer, minimum: 0, maximum: 365 }
+        invoiceCancelDays: { type: integer, minimum: 0, maximum: 365 }
+        repairSac: { type: [string, "null"], description: 4 or 6 digits. }
+        staffDiscountLimit: { $ref: "#/components/schemas/Money" }
+        staffCanEnterRates: { type: boolean }
+        staffCanViewReports: { type: boolean }
+        staffCanChangeCharges: { type: boolean }
+        cashLimit: { $ref: "#/components/schemas/Money" }
+        cashLimitAction: { enum: [WARN, BLOCK] }
+        panLimit: { $ref: "#/components/schemas/Money" }
+        version: { $ref: "#/components/schemas/Version" }
+        setupMissing:
+          type: array
+          description: What the owner still has to fill in.
+          items: { enum: [GST_RATES, MAKING_CHARGES, HSN, REPAIR_SAC] }
+        warnings: { type: array, items: { $ref: "#/components/schemas/Warning" } }
+
+    SettingsChange:
+      type: object
+      required: [version]
+      properties:
+        legalName: { type: string, minLength: 1, maxLength: 200 }
+        address: { type: string, minLength: 1, maxLength: 500, description: May have several lines. }
+        stateCode: { type: string, description: "GST state code, 01 to 38 or 97." }
+        phone: { type: string, maxLength: 25 }
+        email: { type: [string, "null"] }
+        gstin: { type: [string, "null"], description: Empty when the shop is not registered for GST. }
+        pan: { type: [string, "null"], description: Filled from the GST number when empty. }
+        upiId: { type: [string, "null"] }
+        billTerms: { type: array, maxItems: 5, items: { type: string, maxLength: 200 } }
+        billPrefix: { type: string, minLength: 1, maxLength: 3 }
+        dueDays: { type: integer, minimum: 0, maximum: 365 }
+        invoiceCancelDays: { type: integer, minimum: 0, maximum: 365 }
+        repairSac: { type: [string, "null"], description: 4 or 6 digits. }
+        staffDiscountLimit: { $ref: "#/components/schemas/MoneyTyped" }
+        staffCanEnterRates: { type: boolean }
+        staffCanViewReports: { type: boolean }
+        staffCanChangeCharges: { type: boolean }
+        cashLimit: { $ref: "#/components/schemas/MoneyTyped" }
+        cashLimitAction: { enum: [WARN, BLOCK] }
+        panLimit: { $ref: "#/components/schemas/MoneyTyped" }
+        version: { $ref: "#/components/schemas/Version" }
+
+    MoneyTyped:
+      type: string
+      pattern: "^[0-9]{1,12}(\\.[0-9]{1,2})?$"
 
     AppInfo:
       type: object

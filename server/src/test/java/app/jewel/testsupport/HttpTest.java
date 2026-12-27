@@ -120,6 +120,82 @@ public abstract class HttpTest {
         assertThat(r.code()).isEqualTo(code);
     }
 
+    public record Member(UUID id, String mobile, String token) {
+    }
+
+    /** {@code owner} is the owner's token. */
+    public record Shop(UUID id, UUID ownerId, String ownerMobile, String owner) {
+    }
+
+    protected Shop newShop() {
+        UUID shop = fx.shop();
+        UUID owner = fx.owner(shop);
+        return new Shop(shop, owner, mobileOf(owner), tokenOf(owner));
+    }
+
+    protected Member addMember(UUID shop, String role) {
+        UUID id = fx.member(shop, role);
+        return new Member(id, mobileOf(id), tokenOf(id));
+    }
+
+    protected String mobileOf(UUID membership) {
+        return db.sql("select mobile from app_user u join membership m on m.app_user_id = u.id where m.id = :m")
+                .param("m", membership).query(String.class).single();
+    }
+
+    /** A session in this shop on a new phone, without the slow sign-in. It lasts 15 minutes of the test's clock. */
+    protected String tokenOf(UUID membership) {
+        return newSession("select app_user_id, tenant_id, id, false from membership where id = :id", membership);
+    }
+
+    /** A session of a new platform administrator. */
+    protected String administrator() {
+        return newSession("select id, cast(null as uuid), cast(null as uuid), true from app_user where id = :id",
+                db.sql("select id from app_user where mobile = :m").param("m", newAdministrator()).query(UUID.class).single());
+    }
+
+    private String newSession(String who, UUID id) {
+        String token = "test-" + UUID.randomUUID() + UUID.randomUUID();
+        var now = clock.instant().atOffset(java.time.ZoneOffset.UTC);
+        db.sql("with who (app_user_id, tenant_id, membership_id, admin) as (" + who + "), d as ("
+                + "insert into device (app_user_id, phone_key_hash, pin_hash, platform, otp_verified_at, last_used_at) "
+                + "select app_user_id, sha256(cast(:t || 'phone' as bytea)), 'none', 'ANDROID', :now, :now from who returning id) "
+                + "insert into session (token_hash, device_id, tenant_id, membership_id, as_platform_admin, created_at, "
+                + "token_issued_at, last_seen_at) "
+                + "select sha256(cast(:t as bytea)), d.id, tenant_id, membership_id, admin, :now, :now, :now from who, d")
+                .param("id", id).param("t", token).param("now", now).update();
+        return token;
+    }
+
+    /** The body of a change. {@code fields} are name and value in turn; a value may be null. */
+    protected static Map<String, Object> body(int version, Object... fields) {
+        Map<String, Object> out = fields(fields);
+        out.put("version", version);
+        return out;
+    }
+
+    protected static Map<String, Object> fields(Object... fields) {
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < fields.length; i += 2) {
+            out.put((String) fields[i], fields[i + 1]);
+        }
+        return out;
+    }
+
+    public record Audited(String action, String entity, UUID entityId, UUID byMember, JsonNode before, JsonNode after,
+            String reason, String requestId) {
+    }
+
+    /** The shop's audit rows, oldest first. */
+    protected List<Audited> audit(UUID shop) {
+        return db.sql("select *, coalesce(old_value, '{}')::text as o, coalesce(new_value, '{}')::text as n "
+                + "from audit_log where tenant_id = :t order by id").param("t", shop)
+                .query((r, n) -> new Audited(r.getString("action"), r.getString("entity"),
+                        r.getObject("entity_id", UUID.class), r.getObject("by_member", UUID.class),
+                        JSON.readTree(r.getString("o")), JSON.readTree(r.getString("n")), r.getString("reason"),
+                        r.getString("request_id"))).list();
+    }
+
     protected Response me(String token) {
         return call("GET", "/api/v1/me", token, null);
     }

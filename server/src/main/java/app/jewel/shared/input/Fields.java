@@ -7,6 +7,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
@@ -74,6 +75,15 @@ public final class Fields {
         return read(name, now, need, n -> {
             String typed = plain(n, 200, false);
             return typed != null && pattern.matcher(typed).matches() ? typed : null;
+        });
+    }
+
+    /** Like {@link #matching}, for a code that is always written in capitals. */
+    public String code(String name, String now, Pattern pattern, Need need) {
+        return read(name, now, need, n -> {
+            String typed = plain(n, 200, false);
+            String code = typed == null ? "" : typed.toUpperCase(Locale.ROOT);
+            return pattern.matcher(code).matches() ? code : null;
         });
     }
 
