@@ -48,6 +48,7 @@ paths:
               schema: { $ref: "#/components/schemas/OtpRequested" }
               example: {"requestId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","retryAfterSeconds":30}
         "400": { $ref: "#/components/responses/BadRequest" }
+        "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
         "503": { $ref: "#/components/responses/SmsUnavailable" }
@@ -72,6 +73,7 @@ paths:
               schema: { $ref: "#/components/schemas/SetupToken" }
               example: {"setupToken":"q3l0Yk1vXf6m5o2ZtJ8uWc4rBn7sEa9dHgKpLxQzT0A"}
         "400": { $ref: "#/components/responses/BadRequest" }
+        "413": { $ref: "#/components/responses/TooLarge" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/Unexpected" }
   /auth/pin:
@@ -102,6 +104,7 @@ paths:
         "204":
           description: PIN changed
         "400": { $ref: "#/components/responses/BadRequest" }
+        "413": { $ref: "#/components/responses/TooLarge" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
@@ -127,6 +130,7 @@ paths:
               schema: { $ref: "#/components/schemas/Opened" }
               example: {"phoneKey":null,"token":"q3l0Yk1vXf6m5o2ZtJ8uWc4rBn7sEa9dHgKpLxQzT0A","shops":[{"membershipId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","shopName":"Sri Lakshmi Jewellers","role":"STAFF","blocked":false},{"membershipId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","shopName":"Second shop","role":"OWNER","blocked":false}],"platform":false,"chosenMembershipId":null}
         "400": { $ref: "#/components/responses/BadRequest" }
+        "413": { $ref: "#/components/responses/TooLarge" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "500": { $ref: "#/components/responses/Unexpected" }
@@ -169,6 +173,7 @@ paths:
               schema: { $ref: "#/components/schemas/Me" }
               example: {"name":"Ravi","role":"STAFF","shop":{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","name":"Sri Lakshmi Jewellers"},"allowedActions":["CREATE_WORK","RECORD_PAYMENTS","ISSUE_BILLS","UPDATE_PROGRESS","VIEW_PRICES"],"planEndsOn":"2027-03-31"}
         "400": { $ref: "#/components/responses/BadRequest" }
+        "413": { $ref: "#/components/responses/TooLarge" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -190,6 +195,7 @@ paths:
         "204":
           description: Signed out
         "400": { $ref: "#/components/responses/BadRequest" }
+        "413": { $ref: "#/components/responses/TooLarge" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
@@ -228,6 +234,14 @@ components:
               value: {"code":"FIELD_INVALID","status":400,"params":{},"fields":{"mobile":"INVALID"},"requestId":"4f1c9a7be02d5836"}
             PIN_TOO_EASY:
               value: {"code":"PIN_TOO_EASY","status":400,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+    TooLarge:
+      description: The request body is over 16 KB
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            FIELD_INVALID:
+              value: {"code":"FIELD_INVALID","status":413,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
     Unauthorized:
       description: Not signed in, or a wrong or old secret
       content:
@@ -319,7 +333,7 @@ components:
           additionalProperties: false
           properties:
             retryAfterSeconds: { type: integer, minimum: 1 }
-            triesLeft: { type: integer, minimum: 1, maximum: 4 }
+            triesLeft: { type: integer, minimum: 1 }
         fields:
           type: object
           description: Request fields that cannot be used, and why.
@@ -337,8 +351,8 @@ components:
       type: object
       required: [mobile, installId]
       properties:
-        mobile: { type: string, description: "Indian number, with or without +91, 0, spaces or hyphens." }
-        installId: { type: string, minLength: 1, maxLength: 100, description: Made by the app when it is installed. }
+        mobile: { type: string, maxLength: 40, description: "Indian number, with or without +91, 0, spaces or hyphens." }
+        installId: { type: string, minLength: 1, maxLength: 100, pattern: "^[^\\u0000-\\u001f\\u007f]*$", description: Made by the app when it is installed. }
 
     OtpRequested:
       type: object
@@ -370,10 +384,10 @@ components:
         - required: [currentPin, newPin]
           not: { required: [setupToken] }
       properties:
-        setupToken: { type: string }
+        setupToken: { type: string, maxLength: 100 }
         pin: { $ref: "#/components/schemas/Pin" }
         platform: { enum: [ANDROID, IOS] }
-        model: { type: string, maxLength: 100 }
+        model: { type: string, maxLength: 100, pattern: "^[^\\u0000-\\u001f\\u007f]*$" }
         currentPin: { $ref: "#/components/schemas/Pin" }
         newPin: { $ref: "#/components/schemas/Pin" }
 
@@ -386,7 +400,7 @@ components:
       type: object
       required: [phoneKey, pin]
       properties:
-        phoneKey: { type: string }
+        phoneKey: { type: string, maxLength: 100 }
         pin: { $ref: "#/components/schemas/Pin" }
 
     Opened:

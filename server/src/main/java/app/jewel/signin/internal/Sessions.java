@@ -12,9 +12,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class Sessions {
 
-    static final Duration IDLE = Duration.ofMinutes(15);
-    static final Duration TOKEN_LIFE = Duration.ofMinutes(60);
-    static final Duration LONGEST = Duration.ofHours(12);
     /** Writing the time on every request would be wasteful, so a session may last up to this much less when idle. */
     private static final Duration RECORD_EVERY = Duration.ofMinutes(1);
 
@@ -24,9 +21,11 @@ public class Sessions {
     }
 
     private final Clock clock;
+    private final SignInLimits limits;
 
-    Sessions(Clock clock) {
+    Sessions(Clock clock, SignInLimits limits) {
         this.clock = clock;
+        this.limits = limits;
     }
 
     public void add(JdbcClient c, UUID id, UUID deviceId, byte[] tokenHash) {
@@ -69,8 +68,8 @@ public class Sessions {
                 join app_user u on u.id = d.app_user_id
                 where s.token_hash = :h and s.ended_at is null and d.revoked_at is null
                   and s.last_seen_at > :idle and s.token_issued_at > :token and s.created_at > :longest
-                """).param("h", tokenHash).param("idle", DbTime.of(now.minus(IDLE)))
-                .param("token", DbTime.of(now.minus(TOKEN_LIFE))).param("longest", DbTime.of(now.minus(LONGEST)))
+                """).param("h", tokenHash).param("idle", DbTime.of(now.minus(limits.sessionIdle())))
+                .param("token", DbTime.of(now.minus(limits.tokenLife()))).param("longest", DbTime.of(now.minus(limits.sessionLongest())))
                 .query((r, n) -> new Live(r.getObject("id", UUID.class), r.getObject("device_id", UUID.class),
                         r.getObject("app_user_id", UUID.class), r.getBoolean("is_platform_admin"),
                         DbTime.read(r, "otp_verified_at"), r.getObject("tenant_id", UUID.class),

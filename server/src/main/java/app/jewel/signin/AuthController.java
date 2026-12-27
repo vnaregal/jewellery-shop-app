@@ -22,6 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 class AuthController {
 
     private static final String PIN = "[0-9]{4}";
+    /** No control characters: PostgreSQL refuses one of them, and none belongs in a name. */
+    private static final String PLAIN = "\\P{Cntrl}*";
 
     private final SignIn signIn;
     private final ClientAddress address;
@@ -31,7 +33,8 @@ class AuthController {
         this.address = address;
     }
 
-    record OtpAsk(@NotBlank String mobile, @NotBlank @Size(max = 100) String installId) {
+    record OtpAsk(@NotBlank @Size(max = 40) String mobile,
+            @NotBlank @Size(max = 100) @Pattern(regexp = PLAIN) String installId) {
     }
 
     record OtpEntry(@NotNull UUID requestId, @NotNull @Pattern(regexp = "[0-9]{6}") String otp) {
@@ -47,8 +50,8 @@ class AuthController {
     }
 
     /** Either the first four, to set the first PIN on a phone, or the last two, to change it. */
-    record PinEntry(String setupToken, @Pattern(regexp = PIN) String pin,
-            @Pattern(regexp = "ANDROID|IOS") String platform, @Size(max = 100) String model,
+    record PinEntry(@Size(max = 100) String setupToken, @Pattern(regexp = PIN) String pin,
+            @Pattern(regexp = "ANDROID|IOS") String platform, @Size(max = 100) @Pattern(regexp = PLAIN) String model,
             @Pattern(regexp = PIN) String currentPin, @Pattern(regexp = PIN) String newPin) {
     }
 
@@ -79,7 +82,7 @@ class AuthController {
         }
     }
 
-    record PinCheck(@NotBlank String phoneKey, @NotNull @Pattern(regexp = PIN) String pin) {
+    record PinCheck(@NotBlank @Size(max = 100) String phoneKey, @NotNull @Pattern(regexp = PIN) String pin) {
     }
 
     /** One of the two: a shop, or {@code true} for the platform administrator's work. */

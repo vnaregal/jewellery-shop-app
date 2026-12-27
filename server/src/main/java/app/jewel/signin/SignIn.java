@@ -86,8 +86,8 @@ public class SignIn {
         // The try is counted and saved before comparing, so many guesses at one moment cannot pass the limit.
         Optional<Try> counted = plainTx.run(c -> {
             Optional<Try> t = otps.countTry(c, requestId);
-            if (t.isEmpty()) {
-                log.write(c, Event.OTP_EXPIRED, null, null, null, ip);
+            if (t.isEmpty() && otps.firstRefusal(c, requestId)) {
+                log.write(c, Event.OTP_EXPIRED, otps.userOf(c, requestId), null, null, ip);
             }
             return t;
         });

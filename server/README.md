@@ -46,6 +46,7 @@ Set these as environment variables (`SPRING_DATASOURCE_URL`) or any other way Sp
 | `jewel.review.mobile`, `jewel.review.code` | App store reviewer: a number with a fixed 6-digit code, for demonstration shops only |
 | `jewel.behind-load-balancer` | `true` only when a load balancer adds `X-Forwarded-For` |
 | `jewel.min-app-version` | Older app versions show only an update page |
+| `jewel.sign-in.*` | Times and counts, with the design's values as defaults: `otp-life` 5m, `otp-tries` 5, `setup-life` 10m, `sms-per-day` 2000, `pin-tries` 5, `phone-unused` 30d, `session-idle` 15m, `token-life` 60m, `session-longest` 12h |
 | `jewel.cleaning.enabled` | `false` stops the hourly and daily deletion of old sign-in rows |
 
 Make a key with `openssl rand -base64 32`. To replace one, add it under the next number and set `current` to that number.
@@ -103,6 +104,7 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 | `OtpRequestTest`, `OtpVerifyTest` | The answer does not show who is registered (AC-26); every limit of LLD 4.5; OTP wrong, used, too old or out of tries (AC-25) |
 | `SessionTest` | Deactivated, signed out or blocked: refused on the next call on every phone (AC-27); time limits; refresh; sign-out |
 | `PipelineTest`, `ContractTest` | Every call is closed unless listed as open, one form for all errors, and every answer matches `api/openapi.yaml` |
+| `AbuseTest`, `SignInLimitsTest` | A caller without an account cannot use up memory, the log or the database connections; the limits can be set |
 | `LogPrivacyTest` | No number, OTP, PIN, token or phone key in the log |
 | `StartupTest`, `DevSecretsCheckTest` | The server refuses to start unsafely |
 | `SetupAccountsTest`, `CleaningTest` | First administrator, review account, deletion of old rows |

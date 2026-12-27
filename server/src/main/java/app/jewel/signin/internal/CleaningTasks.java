@@ -19,10 +19,12 @@ class CleaningTasks {
 
     private final PlainTx plainTx;
     private final Clock clock;
+    private final SignInLimits limits;
 
-    CleaningTasks(PlainTx plainTx, Clock clock) {
+    CleaningTasks(PlainTx plainTx, Clock clock, SignInLimits limits) {
         this.plainTx = plainTx;
         this.clock = clock;
+        this.limits = limits;
     }
 
     @Scheduled(cron = "0 7 * * * *")
@@ -38,7 +40,7 @@ class CleaningTasks {
         clean("""
                 delete from session where id in (
                     select id from session
-                    where coalesce(ended_at, last_seen_at + interval '15 minutes') < :before limit :step)
+                    where ended_at < :before or (ended_at is null and last_seen_at < :seen) limit :step)
                 """, SESSION_KEPT);
     }
 
@@ -55,6 +57,7 @@ class CleaningTasks {
             deleted = plainTx.run(c -> {
                 boolean mine = c.sql("select pg_try_advisory_xact_lock(:k)").param("k", LOCK).query(Boolean.class).single();
                 return !mine ? 0 : c.sql(sql).param("before", DbTime.of(clock.instant().minus(kept)))
+                        .param("seen", DbTime.of(clock.instant().minus(kept).minus(limits.sessionIdle())))
                         .param("step", STEP).update();
             });
         } while (deleted == STEP);

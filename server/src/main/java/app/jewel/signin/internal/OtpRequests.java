@@ -19,26 +19,32 @@ import org.springframework.stereotype.Component;
 public class OtpRequests {
 
     public static final Duration WAIT = Duration.ofSeconds(30);
-    static final Duration OTP_LIFE = Duration.ofMinutes(5);
-    private static final Duration SETUP_LIFE = Duration.ofMinutes(10);
     private static final Duration HOUR = Duration.ofHours(1);
-    private static final int MAX_TRIES = 5;
     private static final int PER_NUMBER = 5;
     private static final int PER_INSTALLATION = 10;
     private static final int PER_ADDRESS = 100;
-    private static final int PER_DAY = 2000;
     /** Any fixed number no other lock uses. */
     private static final long LIMITS_LOCK = 0x4A45574F5450L;
 
     private final Clock clock;
+    private final SignInLimits limits;
 
-    OtpRequests(Clock clock) {
+    OtpRequests(Clock clock, SignInLimits limits) {
         this.clock = clock;
+        this.limits = limits;
     }
 
-    /** Refuses a request over a limit. Holds a lock until the row is saved, so requests at one moment all count. */
+    /**
+     * Refuses a request over a limit. Holds a lock until the row is saved, so requests at one moment all count.
+     * A caller already over a limit is refused before the lock: waiting for it would hold a database connection.
+     */
     public void checkLimits(JdbcClient c, String mobile, String installId, InetAddress ip) {
+        checkCounts(c, mobile, installId, ip);
         c.sql("select pg_advisory_xact_lock(:k)").param("k", LIMITS_LOCK).query().singleRow();
+        checkCounts(c, mobile, installId, ip);
+    }
+
+    private void checkCounts(JdbcClient c, String mobile, String installId, InetAddress ip) {
         limit(c, "mobile = :v", mobile, 1, WAIT);
         limit(c, "mobile = :v", mobile, PER_NUMBER, HOUR);
         limit(c, "install_id = :v", installId, PER_INSTALLATION, HOUR);
@@ -46,7 +52,7 @@ public class OtpRequests {
         // Only messages really sent count here: invented numbers must not close sign-in for everyone.
         int today = c.sql("select count(*) from otp_request where created_at > :since and otp_hash is not null")
                 .param("since", DbTime.of(clock.instant().minus(Duration.ofDays(1)))).query(Integer.class).single();
-        if (today >= PER_DAY) {
+        if (today >= limits.smsPerDay()) {
             throw new ApiException(503, "SMS_UNAVAILABLE");
         }
     }
@@ -72,7 +78,7 @@ public class OtpRequests {
                 values (:id, :m, :u, :h, :i, cast(:ip as inet), :now, :until)
                 """).param("id", id).param("m", mobile).param("u", userId, Types.OTHER).param("h", otpHash, Types.BINARY)
                 .param("i", installId).param("ip", ip.getHostAddress())
-                .param("now", DbTime.of(now)).param("until", DbTime.of(now.plus(OTP_LIFE))).update();
+                .param("now", DbTime.of(now)).param("until", DbTime.of(now.plus(limits.otpLife()))).update();
     }
 
     /** {@code otpHash} is null when no SMS was sent; then {@code userId} may be null too. */
@@ -85,8 +91,22 @@ public class OtpRequests {
                 update otp_request set tries = tries + 1
                 where id = :id and used_at is null and expires_at > :now and tries < :max
                 returning app_user_id, otp_hash
-                """).param("id", id).param("now", DbTime.of(clock.instant())).param("max", MAX_TRIES)
+                """).param("id", id).param("now", DbTime.of(clock.instant())).param("max", limits.otpTries())
                 .query((r, n) -> new Try(r.getObject("app_user_id", UUID.class), r.getBytes("otp_hash"))).optional();
+    }
+
+    /**
+     * After a refused try: whether to log it. True once for a request, and never for an id that does not exist, so that
+     * a caller without an account cannot fill the log.
+     */
+    public boolean firstRefusal(JdbcClient c, UUID id) {
+        return c.sql("update otp_request set refusal_logged = true where id = :id and not refusal_logged")
+                .param("id", id).update() == 1;
+    }
+
+    public UUID userOf(JdbcClient c, UUID id) {
+        return c.sql("select app_user_id from otp_request where id = :id").param("id", id)
+                .query((r, n) -> Optional.ofNullable(r.getObject("app_user_id", UUID.class))).single().orElse(null);
     }
 
     /** False when the same code was used a moment earlier. */
@@ -107,7 +127,7 @@ public class OtpRequests {
                 where setup_token_hash = :h and setup_used_at is null and used_at > :oldest
                 returning app_user_id, used_at
                 """).param("now", DbTime.of(now)).param("h", setupTokenHash)
-                .param("oldest", DbTime.of(now.minus(SETUP_LIFE)))
+                .param("oldest", DbTime.of(now.minus(limits.setupLife())))
                 .query((r, n) -> new Proof(r.getObject("app_user_id", UUID.class), DbTime.read(r, "used_at"))).optional();
     }
 

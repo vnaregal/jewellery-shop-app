@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(SecretKeys.class)
+@EnableConfigurationProperties({SecretKeys.class, SignInLimits.class})
 class SignInConfig {
 
     @Configuration(proxyBeanMethods = false)
