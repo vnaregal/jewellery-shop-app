@@ -159,6 +159,11 @@ public abstract class HttpTest {
         return send(method, path, token, body == null ? null : JSON.writeValueAsString(body), Map.of());
     }
 
+    /** A save that must happen only once. */
+    protected Response save(String path, String token, UUID key, Object body) {
+        return send("POST", path, token, JSON.writeValueAsString(body), Map.of("Idempotency-Key", key.toString()));
+    }
+
     protected Response send(String method, String path, String token, String body, Map<String, String> headers) {
         HttpRequest.Builder r = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));

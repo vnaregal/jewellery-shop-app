@@ -1,9 +1,9 @@
 package app.jewel.web;
 
+import app.jewel.shared.request.RequestId;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Map;
-import org.slf4j.MDC;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.json.JsonMapper;
@@ -16,7 +16,7 @@ record Problem(String code, int status, Map<String, Object> params, Map<String, 
     }
 
     static Problem of(int status, String code, Map<String, Object> params, Map<String, String> fields) {
-        return new Problem(code, status, params, fields, MDC.get(RequestIdFilter.LOG_KEY));
+        return new Problem(code, status, params, fields, RequestId.current());
     }
 
     ResponseEntity<Problem> answer() {

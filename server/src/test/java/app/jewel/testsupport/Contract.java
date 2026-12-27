@@ -18,13 +18,21 @@ public final class Contract {
 
     private static final SchemaRegistry SCHEMAS = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
     private static final Set<String> METHODS = Set.of("get", "post", "put", "patch", "delete");
-    private static final Contract INSTANCE = new Contract();
+    private static final Contract INSTANCE = new Contract(file());
 
     private final JsonNode doc;
 
-    private Contract() {
+    private Contract(JsonNode doc) {
+        this.doc = doc;
+    }
+
+    public static Contract of(JsonNode doc) {
+        return new Contract(doc);
+    }
+
+    private static JsonNode file() {
         try {
-            doc = new YAMLMapper().readTree(Files.readString(Path.of("api/openapi.yaml")));
+            return new YAMLMapper().readTree(Files.readString(Path.of("api/openapi.yaml")));
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
@@ -48,11 +56,12 @@ public final class Contract {
 
     /** Fails when a documented call gives an answer the file does not describe. */
     public void check(String method, String path, HttpTest.Response r) {
-        String call = method + " " + path;
-        if (!calls(false).contains(call)) {
+        String call = documented(method + " " + path.replaceAll("\\?.*", ""));
+        if (call == null) {
             return; // a test-only call or an unknown path; ContractTest compares the paths themselves
         }
-        JsonNode operation = doc.path("paths").path(path.substring("/api/v1".length())).path(method.toLowerCase(Locale.ROOT));
+        JsonNode operation = doc.path("paths").path(call.substring(call.indexOf("/api/v1") + "/api/v1".length()))
+                .path(method.toLowerCase(Locale.ROOT));
         JsonNode response = follow(operation.path("responses").path(String.valueOf(r.status())));
         assertThat(response.isMissingNode()).as("%s: status %s is not in openapi.yaml: %s", call, r.status(), r.body())
                 .isFalse();
@@ -64,6 +73,13 @@ public final class Contract {
         String type = r.header("Content-Type").replaceAll(";.*", "");
         assertThat(content.has(type)).as("%s: content type %s", call, type).isTrue();
         assertMatches(call + " " + r.status(), content.path(type).path("schema"), r.json());
+    }
+
+    /** The call as the file writes it, with names such as {id} for the parts that differ. */
+    private String documented(String call) {
+        Set<String> all = calls(false);
+        return all.contains(call) ? call : all.stream()
+                .filter(c -> call.matches(c.replaceAll("\\{[a-zA-Z]+}", "[^/]+"))).findFirst().orElse(null);
     }
 
     /** Every example in the file, against the schema beside it. */

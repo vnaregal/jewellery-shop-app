@@ -1,6 +1,7 @@
 package app.jewel.web;
 
 import app.jewel.shared.error.ApiException;
+import app.jewel.shared.idempotency.KeyReusedException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -22,6 +23,11 @@ class ErrorAnswers {
     @ExceptionHandler
     ResponseEntity<Problem> refused(ApiException e) {
         return Problem.of(e.status(), e.code(), e.params(), e.fields()).answer();
+    }
+
+    @ExceptionHandler
+    ResponseEntity<Problem> keyReused(KeyReusedException e) {
+        return Problem.of(409, "KEY_REUSED").answer();
     }
 
     @ExceptionHandler

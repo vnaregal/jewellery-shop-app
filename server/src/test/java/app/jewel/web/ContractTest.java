@@ -54,6 +54,23 @@ class ContractTest extends HttpTest {
     }
 
     @Test
+    void pathParametersAreChecked() {
+        Contract things = Contract.of(JSON.readTree("""
+                {"paths":{"/things/{id}":{"get":{"responses":{"200":{"content":{"application/json":{
+                  "schema":{"type":"object","required":["id"]}}}}}}},
+                  "/things/last":{"get":{"responses":{"204":{}}}}}}
+                """));
+        var headers = call("GET", "/api/v1/app-info", null, null).headers();
+        String path = "/api/v1/things/0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01?limit=1";
+        things.check("GET", path, new Response(200, "{\"id\":1}", headers));
+        things.check("GET", "/api/v1/things/last", new Response(204, "", headers));
+        assertThatThrownBy(() -> things.check("GET", path, new Response(200, "{}", headers)))
+                .isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> things.check("GET", path, new Response(404, "{}", headers)))
+                .isInstanceOf(AssertionError.class);
+    }
+
+    @Test
     void examplesMatchTheirSchemas() {
         assertThat(Contract.get().checkExamples()).isGreaterThan(20);
     }

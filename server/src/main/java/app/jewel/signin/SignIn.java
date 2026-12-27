@@ -2,10 +2,10 @@ package app.jewel.signin;
 
 import app.jewel.shared.access.Role;
 import app.jewel.shared.error.ApiException;
+import app.jewel.shared.input.Mobile;
 import app.jewel.shared.tenant.PlainTx;
 import app.jewel.signin.AllowedAction.StaffRules;
 import app.jewel.signin.internal.Devices;
-import app.jewel.signin.internal.Mobile;
 import app.jewel.signin.internal.OtpRequests;
 import app.jewel.signin.internal.OtpRequests.Proof;
 import app.jewel.signin.internal.OtpRequests.Try;

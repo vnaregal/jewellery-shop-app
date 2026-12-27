@@ -1,5 +1,6 @@
 package app.jewel.web;
 
+import app.jewel.shared.request.RequestId;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,7 +22,6 @@ import tools.jackson.databind.json.JsonMapper;
 class RequestIdFilter extends OncePerRequestFilter {
 
     static final String HEADER = "X-Request-Id";
-    static final String LOG_KEY = "requestId";
     private static final Logger LOG = LoggerFactory.getLogger(RequestIdFilter.class);
 
     private final JsonMapper json;
@@ -35,7 +35,7 @@ class RequestIdFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         // Always our own: a caller's number could forge log lines or repeat another request's.
         String id = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
-        MDC.put(LOG_KEY, id);
+        MDC.put(RequestId.LOG_KEY, id);
         response.setHeader(HEADER, id);
         try {
             chain.doFilter(request, response);
@@ -47,7 +47,7 @@ class RequestIdFilter extends OncePerRequestFilter {
             response.resetBuffer();
             Problem.of(500, "UNEXPECTED").write(response, json);
         } finally {
-            MDC.remove(LOG_KEY);
+            MDC.remove(RequestId.LOG_KEY);
         }
     }
 }

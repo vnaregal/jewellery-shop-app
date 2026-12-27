@@ -1,4 +1,4 @@
-package app.jewel.signin.internal;
+package app.jewel.shared.input;
 
 import app.jewel.shared.error.ApiException;
 import java.util.regex.Matcher;

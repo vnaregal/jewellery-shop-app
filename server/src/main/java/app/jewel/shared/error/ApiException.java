@@ -31,6 +31,20 @@ public final class ApiException extends RuntimeException {
         return new ApiException(400, "FIELD_INVALID", Map.of(), Map.of(field, "INVALID"));
     }
 
+    public static ApiException invalidFields(Map<String, String> fields) {
+        return new ApiException(400, "FIELD_INVALID", Map.of(), fields);
+    }
+
+    /** Also the answer for a record of another shop, so that nobody learns it exists. */
+    public static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND");
+    }
+
+    /** Someone else changed the record after this person read it. */
+    public static ApiException versionChanged() {
+        return new ApiException(409, "VERSION_CHANGED");
+    }
+
     public int status() {
         return status;
     }
