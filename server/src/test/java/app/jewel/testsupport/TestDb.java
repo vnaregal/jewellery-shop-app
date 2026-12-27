@@ -43,6 +43,10 @@ public final class TestDb {
         return new DriverManagerDataSource(container.getJdbcUrl(), user, password);
     }
 
+    public String jdbcUrl() {
+        return container.getJdbcUrl();
+    }
+
     public DataSource owner() {
         return owner;
     }
