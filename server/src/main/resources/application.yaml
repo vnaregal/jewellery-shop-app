@@ -14,3 +14,32 @@ spring:
     user: jewel_owner
 server:
   shutdown: graceful
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: false
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+logging:
+  pattern:
+    level: "%5p [%X{requestId:-}]"
+jewel:
+  min-app-version: "1.0.0"
