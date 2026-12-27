@@ -1,6 +1,7 @@
 package app.jewel.setup;
 
 import app.jewel.audit.Audit;
+import app.jewel.setup.TaxRules.Part;
 import app.jewel.setup.internal.Settings;
 import app.jewel.setup.internal.Settings.LimitAction;
 import app.jewel.setup.internal.SettingsStore;
@@ -39,12 +40,14 @@ class SettingsController {
 
     private final TenantTx tenantTx;
     private final SettingsStore store;
+    private final TaxRules taxRules;
     private final ShopDay days;
     private final Audit audit;
 
-    SettingsController(TenantTx tenantTx, SettingsStore store, ShopDay days, Audit audit) {
+    SettingsController(TenantTx tenantTx, SettingsStore store, TaxRules taxRules, ShopDay days, Audit audit) {
         this.tenantTx = tenantTx;
         this.store = store;
+        this.taxRules = taxRules;
         this.days = days;
         this.audit = audit;
     }
@@ -82,7 +85,8 @@ class SettingsController {
 
     private SettingsAnswer answer(JdbcClient tx, Principal person, List<Warning> warnings) {
         Settings s = store.read(tx).orElseThrow(ApiException::notFound);
-        return new SettingsAnswer(s, store.missing(tx, s, days.today(tx, person.tenantId())), warnings);
+        boolean gstRatesSet = taxRules.inForce(tx, days.today(tx, person.tenantId())).size() == Part.values().length;
+        return new SettingsAnswer(s, store.missing(tx, s, gstRatesSet), warnings);
     }
 
     private static Settings read(Fields f, Settings now) {

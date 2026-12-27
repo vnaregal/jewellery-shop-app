@@ -3,7 +3,6 @@ package app.jewel.setup.internal;
 import app.jewel.setup.internal.Settings.LimitAction;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -13,9 +12,6 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class SettingsStore {
-
-    /** JEWELLERY has five parts with a GST rate and REPAIR has four. */
-    private static final int TAXED_PARTS = 9;
 
     public Optional<Settings> read(JdbcClient tx) {
         return tx.sql("select * from shop_settings").query(SettingsStore::row).optional();
@@ -74,11 +70,10 @@ public class SettingsStore {
     }
 
     /** What the owner still has to fill in before the shop can bill correctly. */
-    public List<String> missing(JdbcClient tx, Settings s, LocalDate today) {
+    public List<String> missing(JdbcClient tx, Settings s, boolean gstRatesSet) {
         boolean registered = s.gstin() != null;
         List<String> out = new ArrayList<>();
-        if (registered && tx.sql("select count(distinct (work_type, component)) from tax_rule where effective_from <= :d")
-                .param("d", today).query(Integer.class).single() < TAXED_PARTS) {
+        if (registered && !gstRatesSet) {
             out.add("GST_RATES");
         }
         if (exists(tx, "making_rate = 0 and min_making = 0")) {
