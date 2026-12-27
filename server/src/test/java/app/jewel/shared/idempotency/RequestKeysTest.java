@@ -100,6 +100,23 @@ class RequestKeysTest {
     }
 
     @Test
+    void keyWithoutStoredAnswerIsRefusedNotRunAgain() {
+        UUID t = fx.tenant();
+        UUID m = fx.owner(t);
+        UUID key = UUID.randomUUID();
+        assertThat(begin(t, m, key, "a")).isInstanceOf(Fresh.class); // work committed but complete() never called
+        assertThatThrownBy(() -> begin(t, m, key, "a")).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void completingAnUnknownKeyFails() {
+        UUID t = fx.tenant();
+        UUID m = fx.owner(t);
+        assertThatThrownBy(() -> tx.runVoid(t, c -> keys.complete(c, t, m, UUID.randomUUID(), 201, "{}")))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void keysAreShopPrivate() {
         UUID a = fx.tenant();
         UUID b = fx.tenant();

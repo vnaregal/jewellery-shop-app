@@ -43,6 +43,15 @@ class SchemaStructureTest {
     }
 
     @Test
+    void auditRecordsMustNameTheirEntityAndRequest() {
+        var columns = owner.sql("""
+                select column_name from information_schema.columns
+                where table_schema = 'public' and table_name = 'audit_log' and is_nullable = 'NO'
+                """).query(String.class).list();
+        assertThat(columns).contains("entity_id", "request_id", "by_member", "action", "entity");
+    }
+
+    @Test
     void noFloatingPoint() {
         assertThat(owner.sql("""
                 select table_name || '.' || column_name from information_schema.columns

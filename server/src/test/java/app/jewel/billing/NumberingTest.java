@@ -47,6 +47,37 @@ class NumberingTest {
     }
 
     @Test
+    void orderRepairSaleNumbersStartAt1001AndNeverRestart() {
+        UUID t = fx.tenant();
+        assertThat(next(t, DocType.ORDER, "ALL")).isEqualTo(1001);
+        assertThat(next(t, DocType.ORDER, "ALL")).isEqualTo(1002);
+        assertThat(next(t, DocType.REPAIR, "ALL")).isEqualTo(1001);
+        assertThat(next(t, DocType.SALE, "ALL")).isEqualTo(1001);
+    }
+
+    @Test
+    void periodMustMatchTheDocumentType() {
+        UUID t = fx.tenant();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> next(t, DocType.ORDER, "26-27"))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> next(t, DocType.INVOICE, "ALL"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void periodIsWorkedOutFromTheBusinessDate() {
+        UUID t = fx.tenant();
+        long inv = tx.run(t, c -> numbering.next(c, t, DocType.INVOICE, LocalDate.of(2027, 4, 1)));
+        long ord = tx.run(t, c -> numbering.next(c, t, DocType.ORDER, LocalDate.of(2027, 4, 1)));
+        assertThat(inv).isEqualTo(1);
+        assertThat(ord).isEqualTo(1001);
+        String period = JdbcClient.create(TestDb.get().owner())
+                .sql("select period from number_series where tenant_id = :t and doc_type = :d")
+                .param("t", t).param("d", "INVOICE").query(String.class).single();
+        assertThat(period).isEqualTo("27-28");
+    }
+
+    @Test
     void financialYearBoundaries() {
         assertThat(Numbering.financialYear(LocalDate.of(2027, 3, 31))).isEqualTo("26-27");
         assertThat(Numbering.financialYear(LocalDate.of(2027, 4, 1))).isEqualTo("27-28");

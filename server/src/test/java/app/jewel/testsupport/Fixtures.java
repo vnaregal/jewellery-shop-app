@@ -167,8 +167,8 @@ public final class Fixtures {
                 + "values (:t, 'DESIGN', :k, 'image/jpeg', 1000, :j, :by)", new Object[] {"t", t, "k", "k/" + UUID.randomUUID(), "j", orderJob, "by", by});
         p.accept("insert into issued_document (tenant_id, doc_type, source_id, template_version, content_hash, s3_key, created_by) "
                 + "values (:t, 'INVOICE', :s, 'v1', '\\x01'::bytea, :k, :by)", new Object[] {"t", t, "s", inv, "k", "d/" + UUID.randomUUID(), "by", by});
-        p.accept("insert into audit_log (tenant_id, by_member, action, entity) values (:t, :by, 'TEST', 'job')",
-                new Object[] {"t", t, "by", by});
+        p.accept("insert into audit_log (tenant_id, by_member, action, entity, entity_id, request_id) "
+                + "values (:t, :by, 'TEST', 'job', :e, 'req-1')", new Object[] {"t", t, "by", by, "e", orderJob});
         p.accept("insert into request_key (tenant_id, member_id, key, route, body_hash) values (:t, :by, :k, '/x', '\\x01'::bytea)",
                 new Object[] {"t", t, "by", by, "k", UUID.randomUUID()});
     }

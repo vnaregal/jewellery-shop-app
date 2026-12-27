@@ -70,13 +70,13 @@ class GrantsTest {
             if (!actualPrivs.equals(e.privileges())) {
                 problems.add(e.table() + ": expected " + e.privileges() + " but was " + actualPrivs);
             }
-            if (!e.updateColumns().isEmpty()) {
+            if (!e.privileges().contains("UPDATE")) { // no table-wide UPDATE: no column may be updatable either
                 TreeSet<String> cols = new TreeSet<>(owner.sql("""
                         select attname from pg_attribute
                         where attrelid = ('public.' || :t)::regclass and attnum > 0 and not attisdropped
                           and has_column_privilege('jewel_app', ('public.' || :t)::regclass, attnum, 'UPDATE')
                         """).param("t", e.table()).query(String.class).list());
-                TreeSet<String> want = new TreeSet<>(List.of(e.updateColumns().split(";")));
+                TreeSet<String> want = e.updateColumns().isEmpty() ? new TreeSet<>() : new TreeSet<>(List.of(e.updateColumns().split(";")));
                 if (!cols.equals(want)) {
                     problems.add(e.table() + ": update columns expected " + want + " but was " + cols);
                 }

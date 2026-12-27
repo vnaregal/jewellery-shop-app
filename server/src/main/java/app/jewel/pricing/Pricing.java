@@ -22,6 +22,34 @@ public final class Pricing {
         return v.setScale(3, RoundingMode.HALF_UP);
     }
 
+    private static void fieldOk(boolean ok) {
+        if (!ok) {
+            throw new PricingException("FIELD_INVALID");
+        }
+    }
+
+    private static boolean nonNegative(BigDecimal... values) {
+        for (BigDecimal v : values) {
+            if (v != null && v.signum() < 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean percent(BigDecimal... values) {
+        for (BigDecimal v : values) {
+            if (v.signum() < 0 || v.compareTo(HUNDRED) > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void checkDiscount(Discount d) {
+        fieldOk(nonNegative(d.value()) && (d.kind() != Discount.Kind.PERCENT || percent(d.value())));
+    }
+
     /** One ornament, LLD 6.1 steps 1 to 10. */
     public static ItemResult priceItem(ItemInput in) {
         // 1. Net weight
@@ -30,6 +58,11 @@ public final class Pricing {
                 || net.signum() <= 0) {
             throw new PricingException("WEIGHT_INVALID");
         }
+        fieldOk(in.rate().signum() > 0);
+        fieldOk(nonNegative(in.wastage().value(), in.makingRate(), in.minMaking(), in.stoneValue(),
+                in.hallmarkCharge(), in.otherCharge()));
+        checkDiscount(in.discount());
+        fieldOk(percent(in.tax().metal(), in.tax().making(), in.tax().stone(), in.tax().hallmark(), in.tax().other()));
         // 2. Wastage weight
         BigDecimal wastageWeight = in.wastage().kind() == Wastage.Kind.PERCENT
                 ? round3(net.multiply(in.wastage().value()).divide(HUNDRED))
@@ -105,8 +138,20 @@ public final class Pricing {
             share.put(e.getKey(), s);
             given = given.add(s);
         }
-        BigDecimal lowest = byRate.firstKey();
-        share.merge(lowest, discount.subtract(given), BigDecimal::add);
+        // Leftover paisa go to the lowest-rate group, but never more than it can absorb: what does not fit
+        // moves on to the next group, so no group's taxable value goes below zero.
+        BigDecimal leftover = discount.subtract(given);
+        for (var e : byRate.entrySet()) {
+            if (leftover.signum() == 0) {
+                break;
+            }
+            BigDecimal current = share.get(e.getKey());
+            BigDecimal move = leftover.signum() > 0
+                    ? leftover.min(e.getValue().subtract(current))
+                    : leftover.negate().min(current).negate();
+            share.put(e.getKey(), current.add(move));
+            leftover = leftover.subtract(move);
+        }
         List<TaxGroup> out = new java.util.ArrayList<>();
         for (var e : byRate.entrySet()) {
             BigDecimal taxable = round2(e.getValue().subtract(share.get(e.getKey())));
@@ -123,12 +168,14 @@ public final class Pricing {
         if (gross.signum() < 0 || deduction.signum() < 0 || net.signum() <= 0) {
             throw new PricingException("WEIGHT_INVALID");
         }
+        fieldOk(rate.signum() > 0 && percent(lossPercent));
         BigDecimal payable = round3(net.multiply(HUNDRED.subtract(lossPercent)).divide(HUNDRED));
         return new OldGoldResult(net, payable, round2(payable.multiply(rate)));
     }
 
     /** An amount that includes GST (credit note amount, repair checking charge), LLD 6.2. */
     public static InclusiveSplit splitInclusive(BigDecimal amount, BigDecimal gstRate) {
+        fieldOk(amount.signum() >= 0 && percent(gstRate));
         BigDecimal half = round2(amount.multiply(gstRate)
                 .divide(TWO.multiply(HUNDRED.add(gstRate)), 10, RoundingMode.HALF_UP));
         return new InclusiveSplit(round2(amount.subtract(half).subtract(half)), half, half);
@@ -136,6 +183,14 @@ public final class Pricing {
 
     /** A repair charge, LLD 6.2: labour + added gold + parts + other - discount, then GST by rate group. */
     public static RepairResult priceRepair(RepairInput in) {
+        if (in.intakeWeight().signum() < 0 || in.addedGoldWeight().signum() < 0) {
+            throw new PricingException("WEIGHT_INVALID");
+        }
+        fieldOk(in.labourFixed() != null || in.labourPerGram() != null);
+        fieldOk(nonNegative(in.labourFixed(), in.labourPerGram(), in.parts(), in.other()));
+        fieldOk(in.addedGoldWeight().signum() == 0 || in.goldRate().signum() > 0);
+        checkDiscount(in.discount());
+        fieldOk(percent(in.gstLabour(), in.gstMetal(), in.gstParts(), in.gstOther()));
         BigDecimal labour = in.labourFixed() != null ? round2(in.labourFixed())
                 : round2(in.intakeWeight().multiply(in.labourPerGram()));
         BigDecimal gold = round2(in.addedGoldWeight().multiply(in.goldRate()));

@@ -35,15 +35,22 @@ public final class RequestKeys {
         if (!stored.route().equals(route) || !Arrays.equals(stored.hash(), bodyHash)) {
             throw new KeyReusedException();
         }
-        return stored.status() == null ? new Fresh() : new Replay(stored.status(), stored.response());
+        if (stored.status() == null) {
+            // Committed without complete(): running the work again could save a second payment.
+            throw new IllegalStateException("request key has no stored answer; complete() was not called");
+        }
+        return new Replay(stored.status(), stored.response());
     }
 
     public void complete(JdbcClient tx, UUID tenantId, UUID memberId, UUID key, int httpStatus, String responseJson) {
-        tx.sql("""
+        int updated = tx.sql("""
                 UPDATE request_key SET http_status = :status, response = CAST(:response AS jsonb)
                 WHERE tenant_id = :tenant AND member_id = :member AND key = :key
                 """)
                 .param("status", httpStatus).param("response", responseJson)
                 .param("tenant", tenantId).param("member", memberId).param("key", key).update();
+        if (updated != 1) {
+            throw new IllegalStateException("request key not found: begin() must come first");
+        }
     }
 }

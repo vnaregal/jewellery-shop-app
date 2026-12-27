@@ -76,6 +76,12 @@ class TenantTxTest {
     }
 
     @Test
+    void nestedRunIsRefused() {
+        assertThatThrownBy(() -> tx.runVoid(shopA, c -> tx.runVoid(shopB, inner -> customers(inner))))
+                .isInstanceOf(org.springframework.transaction.TransactionException.class);
+    }
+
+    @Test
     void writesRefusedForAnotherTenant() {
         assertThatThrownBy(() -> tx.runVoid(shopA, c -> c.sql(
                 "insert into customer (tenant_id, name, created_by) values (:t, 'X', :by)")

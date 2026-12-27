@@ -678,12 +678,12 @@ CREATE TABLE audit_log (
     by_member  uuid NOT NULL,
     action     text NOT NULL,
     entity     text NOT NULL,
-    entity_id  uuid,
+    entity_id  uuid NOT NULL,
     job_id     uuid,
     old_value  jsonb,
     new_value  jsonb,
     reason     text,
-    request_id text,
+    request_id text NOT NULL,
     PRIMARY KEY (tenant_id, id)
 );
 

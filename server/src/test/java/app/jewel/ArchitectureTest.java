@@ -42,6 +42,12 @@ class ArchitectureTest {
     }
 
     @Test
+    void sharedModuleIsOpenToEveryOtherModule() {
+        var shared = ApplicationModules.of(Application.class).getModuleByName("shared").orElseThrow();
+        assertThat(shared.isOpen()).isTrue();
+    }
+
+    @Test
     void sqlNamesOnlyOwnTables() throws IOException {
         List<String> violations = new ArrayList<>();
         try (Stream<Path> modules = Files.list(SOURCES)) {
