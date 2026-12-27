@@ -8,6 +8,7 @@ import java.util.List;
 public final class Pricing {
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
+    private static final BigDecimal TWO = new BigDecimal("2");
     private static final BigDecimal TWO_HUNDRED = new BigDecimal("200");
 
     private Pricing() {
@@ -113,6 +114,53 @@ public final class Pricing {
             out.add(new TaxGroup(e.getKey(), taxable, half, half));
         }
         return out;
+    }
+
+    /** Old gold taken as payment, LLD 6.2. The caller supplies the rate (the server fills in today's). */
+    public static OldGoldResult priceOldGold(BigDecimal gross, BigDecimal deduction, BigDecimal lossPercent,
+            BigDecimal rate) {
+        BigDecimal net = round3(gross.subtract(deduction));
+        if (gross.signum() < 0 || deduction.signum() < 0 || net.signum() <= 0) {
+            throw new PricingException("WEIGHT_INVALID");
+        }
+        BigDecimal payable = round3(net.multiply(HUNDRED.subtract(lossPercent)).divide(HUNDRED));
+        return new OldGoldResult(net, payable, round2(payable.multiply(rate)));
+    }
+
+    /** An amount that includes GST (credit note amount, repair checking charge), LLD 6.2. */
+    public static InclusiveSplit splitInclusive(BigDecimal amount, BigDecimal gstRate) {
+        BigDecimal half = round2(amount.multiply(gstRate)
+                .divide(TWO.multiply(HUNDRED.add(gstRate)), 10, RoundingMode.HALF_UP));
+        return new InclusiveSplit(round2(amount.subtract(half).subtract(half)), half, half);
+    }
+
+    /** A repair charge, LLD 6.2: labour + added gold + parts + other - discount, then GST by rate group. */
+    public static RepairResult priceRepair(RepairInput in) {
+        BigDecimal labour = in.labourFixed() != null ? round2(in.labourFixed())
+                : round2(in.intakeWeight().multiply(in.labourPerGram()));
+        BigDecimal gold = round2(in.addedGoldWeight().multiply(in.goldRate()));
+        BigDecimal parts = round2(in.parts());
+        BigDecimal other = round2(in.other());
+        BigDecimal sum = labour.add(gold).add(parts).add(other);
+        BigDecimal discount = switch (in.discount().kind()) {
+            case NONE -> round2(BigDecimal.ZERO);
+            case AMOUNT -> round2(in.discount().value());
+            case PERCENT -> round2(sum.multiply(in.discount().value()).divide(HUNDRED));
+        };
+        if (discount.compareTo(sum) > 0) {
+            throw new PricingException("DISCOUNT_TOO_HIGH");
+        }
+        BigDecimal subtotal = sum.subtract(discount);
+        List<TaxGroup> groups = groupTax(List.of(
+                new Component(labour, in.gstLabour()),
+                new Component(gold, in.gstMetal()),
+                new Component(parts, in.gstParts()),
+                new Component(other, in.gstOther())), discount);
+        BigDecimal cgst = sum(groups, TaxGroup::cgst);
+        BigDecimal sgst = sum(groups, TaxGroup::sgst);
+        BigDecimal total = subtotal.add(cgst).add(sgst);
+        return new RepairResult(labour, gold, parts, other, discount, subtotal, groups, cgst, sgst, total,
+                total.setScale(0, RoundingMode.HALF_UP).setScale(2));
     }
 
     /** Bill totals: add the items, then round the exact sum once to the nearest rupee (half up). */
