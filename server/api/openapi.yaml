@@ -1,0 +1,469 @@
+openapi: 3.1.0
+info:
+  title: Jewellery Shop API
+  version: "1.0"
+  description: |
+    Calls used by the mobile app. This part covers signing in (LLD 8.2).
+
+    Every answer has an `X-Request-Id` header. Every error has the form of `Problem`; the app shows its own Kannada
+    or English text for `code`. New codes and new optional answer fields may be added without a new version.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+
+paths:
+  /app-info:
+    get:
+      operationId: getAppInfo
+      summary: The lowest app version still supported
+      security: []
+      responses:
+        "200":
+          description: Read when the app starts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppInfo" }
+              example: {"minVersion":"1.0.0"}
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /auth/otp/request:
+    post:
+      operationId: requestOtp
+      summary: Ask for an OTP by SMS
+      description: |
+        The answer is the same for every number, so it does not show who is registered.
+        Limits: one in 30 seconds and 5 an hour for a number, 10 an hour for an installation, 100 an hour for an address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OtpAsk" }
+            example: {"mobile":"9876543210","installId":"6f1d0c1e-install"}
+      responses:
+        "200":
+          description: An SMS was sent if the number is registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OtpRequested" }
+              example: {"requestId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","retryAfterSeconds":30}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/SmsUnavailable" }
+  /auth/otp/verify:
+    post:
+      operationId: verifyOtp
+      summary: Enter the OTP
+      description: |
+        An OTP lasts 5 minutes and allows 5 tries. The setup token works once, for 10 minutes.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OtpEntry" }
+            example: {"requestId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","otp":"012345"}
+      responses:
+        "200":
+          description: The OTP was right
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupToken" }
+              example: {"setupToken":"q3l0Yk1vXf6m5o2ZtJ8uWc4rBn7sEa9dHgKpLxQzT0A"}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /auth/pin:
+    post:
+      operationId: setPin
+      summary: Set the first PIN on a phone, or change it
+      description: |
+        With `setupToken`: sets the first PIN, needs no session, and answers 200 with the phone key and a session.
+        The phone key is given only here. With `currentPin`: changes the PIN, needs a session, and answers 204.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PinEntry" }
+            examples:
+              first:
+                value: {"setupToken":"q3l0Yk1vXf6m5o2ZtJ8uWc4rBn7sEa9dHgKpLxQzT0A","pin":"2580","platform":"ANDROID","model":"Redmi Note 14"}
+              change:
+                value: {"currentPin":"2580","newPin":"1357"}
+      responses:
+        "200":
+          description: First PIN set and signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Opened" }
+              example: {"phoneKey":"q3l0Yk1vXf6m5o2ZtJ8uWc4rBn7sEa9dHgKpLxQzT0A","token":"q3l0Yk1vXf6m5o2ZtJ8uWc4rBn7sEa9dHgKpLxQzT0A","shops":[{"membershipId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","shopName":"Sri Lakshmi Jewellers","role":"STAFF","blocked":false}],"platform":false,"chosenMembershipId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01"}
+        "204":
+          description: PIN changed
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /auth/pin/verify:
+    post:
+      operationId: verifyPin
+      summary: Open the app with the PIN
+      description: |
+        The fifth wrong PIN in a row answers `PIN_LOCKED`: delete the phone key and start again with an OTP.
+        When there is exactly one thing to open, it is chosen and `chosenMembershipId` names the shop.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PinCheck" }
+            example: {"phoneKey":"q3l0Yk1vXf6m5o2ZtJ8uWc4rBn7sEa9dHgKpLxQzT0A","pin":"2580"}
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Opened" }
+              example: {"phoneKey":null,"token":"q3l0Yk1vXf6m5o2ZtJ8uWc4rBn7sEa9dHgKpLxQzT0A","shops":[{"membershipId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","shopName":"Sri Lakshmi Jewellers","role":"STAFF","blocked":false},{"membershipId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","shopName":"Second shop","role":"OWNER","blocked":false}],"platform":false,"chosenMembershipId":null}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /auth/refresh:
+    post:
+      operationId: refresh
+      summary: Swap the session token
+      description: |
+        A token lasts 60 minutes. Call this after 45. The old token stops at once.
+      responses:
+        "200":
+          description: The new token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refreshed" }
+              example: {"token":"q3l0Yk1vXf6m5o2ZtJ8uWc4rBn7sEa9dHgKpLxQzT0A"}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /auth/select-shop:
+    post:
+      operationId: selectShop
+      summary: Choose a shop, or the platform administrator's work
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ShopEntry" }
+            examples:
+              shop:
+                value: {"membershipId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01"}
+              platform:
+                value: {"platform":true}
+      responses:
+        "200":
+          description: The role and allowed actions there
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+              example: {"name":"Ravi","role":"STAFF","shop":{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","name":"Sri Lakshmi Jewellers"},"allowedActions":["CREATE_WORK","RECORD_PAYMENTS","ISSUE_BILLS","UPDATE_PROGRESS","VIEW_PRICES"],"planEndsOn":"2027-03-31"}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: End the session
+      description: |
+        `removePhone: true` also removes the PIN from this phone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Leave" }
+            example: {"removePhone":false}
+      responses:
+        "204":
+          description: Signed out
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /me:
+    get:
+      operationId: getMe
+      summary: The signed-in person
+      responses:
+        "200":
+          description: Role and shop are null until one is chosen
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+              example: {"name":"Ravi","role":"STAFF","shop":{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","name":"Sri Lakshmi Jewellers"},"allowedActions":["CREATE_WORK","RECORD_PAYMENTS","ISSUE_BILLS","UPDATE_PROGRESS","VIEW_PRICES"],"planEndsOn":"2027-03-31"}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+
+components:
+  securitySchemes:
+    session:
+      type: http
+      scheme: bearer
+      description: The session token. Keep it in memory only. A session ends after 15 minutes without a call, or 12 hours.
+
+  responses:
+    BadRequest:
+      description: A field cannot be used. `fields` names it.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            FIELD_INVALID:
+              value: {"code":"FIELD_INVALID","status":400,"params":{},"fields":{"mobile":"INVALID"},"requestId":"4f1c9a7be02d5836"}
+            PIN_TOO_EASY:
+              value: {"code":"PIN_TOO_EASY","status":400,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+    Unauthorized:
+      description: Not signed in, or a wrong or old secret
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            SESSION_ENDED:
+              value: {"code":"SESSION_ENDED","status":401,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            OTP_WRONG:
+              value: {"code":"OTP_WRONG","status":401,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            OTP_EXPIRED:
+              value: {"code":"OTP_EXPIRED","status":401,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            PIN_WRONG:
+              value: {"code":"PIN_WRONG","status":401,"params":{"triesLeft":3},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            PIN_LOCKED:
+              value: {"code":"PIN_LOCKED","status":401,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            OTP_NEEDED:
+              value: {"code":"OTP_NEEDED","status":401,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+    Forbidden:
+      description: Signed in, but not allowed
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            NOT_ALLOWED:
+              value: {"code":"NOT_ALLOWED","status":403,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            SHOP_BLOCKED:
+              value: {"code":"SHOP_BLOCKED","status":403,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+    NotFound:
+      description: Does not exist, or belongs to somebody else
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            NOT_FOUND:
+              value: {"code":"NOT_FOUND","status":404,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+    TooMany:
+      description: Over a limit. Try again after the given seconds.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            TOO_MANY_REQUESTS:
+              value: {"code":"TOO_MANY_REQUESTS","status":429,"params":{"retryAfterSeconds":30},"fields":{},"requestId":"4f1c9a7be02d5836"}
+    SmsUnavailable:
+      description: No more SMS can be sent today
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            SMS_UNAVAILABLE:
+              value: {"code":"SMS_UNAVAILABLE","status":503,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+    Unexpected:
+      description: A fault in the server. Give the request number to support.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            UNEXPECTED:
+              value: {"code":"UNEXPECTED","status":500,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+
+  schemas:
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [code, status, params, fields, requestId]
+      properties:
+        code:
+          type: string
+          enum:
+            - FIELD_INVALID
+            - PIN_TOO_EASY
+            - SESSION_ENDED
+            - OTP_WRONG
+            - OTP_EXPIRED
+            - PIN_WRONG
+            - PIN_LOCKED
+            - OTP_NEEDED
+            - NOT_ALLOWED
+            - SHOP_BLOCKED
+            - NOT_FOUND
+            - TOO_MANY_REQUESTS
+            - SMS_UNAVAILABLE
+            - UNEXPECTED
+        status: { type: integer }
+        params:
+          type: object
+          description: Values for the message.
+          additionalProperties: false
+          properties:
+            retryAfterSeconds: { type: integer, minimum: 1 }
+            triesLeft: { type: integer, minimum: 1, maximum: 4 }
+        fields:
+          type: object
+          description: Request fields that cannot be used, and why.
+          additionalProperties: { enum: [REQUIRED, INVALID] }
+        requestId: { type: string, minLength: 1 }
+
+    AppInfo:
+      type: object
+      additionalProperties: false
+      required: [minVersion]
+      properties:
+        minVersion: { type: string }
+
+    OtpAsk:
+      type: object
+      required: [mobile, installId]
+      properties:
+        mobile: { type: string, description: "Indian number, with or without +91, 0, spaces or hyphens." }
+        installId: { type: string, minLength: 1, maxLength: 100, description: Made by the app when it is installed. }
+
+    OtpRequested:
+      type: object
+      additionalProperties: false
+      required: [requestId, retryAfterSeconds]
+      properties:
+        requestId: { type: string, format: uuid }
+        retryAfterSeconds: { type: integer, description: Seconds until another OTP may be asked for. }
+
+    OtpEntry:
+      type: object
+      required: [requestId, otp]
+      properties:
+        requestId: { type: string, format: uuid }
+        otp: { type: string, pattern: "^[0-9]{6}$" }
+
+    SetupToken:
+      type: object
+      additionalProperties: false
+      required: [setupToken]
+      properties:
+        setupToken: { type: string, minLength: 43 }
+
+    PinEntry:
+      type: object
+      oneOf:
+        - required: [setupToken, pin, platform]
+          not: { required: [currentPin] }
+        - required: [currentPin, newPin]
+          not: { required: [setupToken] }
+      properties:
+        setupToken: { type: string }
+        pin: { $ref: "#/components/schemas/Pin" }
+        platform: { enum: [ANDROID, IOS] }
+        model: { type: string, maxLength: 100 }
+        currentPin: { $ref: "#/components/schemas/Pin" }
+        newPin: { $ref: "#/components/schemas/Pin" }
+
+    Pin:
+      type: string
+      pattern: "^[0-9]{4}$"
+      description: A new PIN may not be four equal digits, a run such as 1234, or a pair such as 1212.
+
+    PinCheck:
+      type: object
+      required: [phoneKey, pin]
+      properties:
+        phoneKey: { type: string }
+        pin: { $ref: "#/components/schemas/Pin" }
+
+    Opened:
+      type: object
+      additionalProperties: false
+      required: [phoneKey, token, shops, platform, chosenMembershipId]
+      properties:
+        phoneKey: { type: [string, "null"], description: Only when the first PIN is set. Keep it in the phone's secure store. }
+        token: { type: string, minLength: 43 }
+        shops:
+          type: array
+          items: { $ref: "#/components/schemas/ShopChoice" }
+        platform: { type: boolean, description: May also choose the platform administrator's work. }
+        chosenMembershipId: { type: [string, "null"], format: uuid }
+
+    ShopChoice:
+      type: object
+      additionalProperties: false
+      required: [membershipId, shopName, role, blocked]
+      properties:
+        membershipId: { type: string, format: uuid }
+        shopName: { type: string }
+        role: { enum: [OWNER, STAFF, GOLDSMITH] }
+        blocked: { type: boolean, description: Shown in the list, but cannot be chosen. }
+
+    ShopEntry:
+      type: object
+      oneOf:
+        - required: [membershipId]
+        - required: [platform]
+      properties:
+        membershipId: { type: string, format: uuid }
+        platform: { const: true }
+
+    Refreshed:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, minLength: 43 }
+
+    Leave:
+      type: object
+      required: [removePhone]
+      properties:
+        removePhone: { type: boolean }
+
+    Me:
+      type: object
+      additionalProperties: false
+      required: [name, role, shop, allowedActions, planEndsOn]
+      properties:
+        name: { type: [string, "null"] }
+        role: { enum: [OWNER, STAFF, GOLDSMITH, PLATFORM_ADMIN, null] }
+        shop:
+          type: [object, "null"]
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        allowedActions:
+          type: array
+          description: What to show. The server checks the role again on every call.
+          items:
+            enum:
+              - CREATE_WORK
+              - ENTER_RATES
+              - RECORD_PAYMENTS
+              - ISSUE_BILLS
+              - UPDATE_PROGRESS
+              - VIEW_PRICES
+              - GIVE_DISCOUNT
+              - CHANGE_CHARGES
+              - APPROVE
+              - CHANGE_OLD_GOLD_RATE
+              - MANAGE_SHOP
+              - VIEW_REPORTS
+              - MANAGE_PLATFORM
+        planEndsOn: { type: [string, "null"], format: date }

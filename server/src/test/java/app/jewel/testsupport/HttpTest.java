@@ -171,7 +171,9 @@ public abstract class HttpTest {
         headers.forEach(r::header);
         try {
             HttpResponse<String> a = HTTP.send(r.build(), HttpResponse.BodyHandlers.ofString());
-            return new Response(a.statusCode(), a.body(), a.headers());
+            Response answer = new Response(a.statusCode(), a.body(), a.headers());
+            Contract.get().check(method, path, answer);
+            return answer;
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         } catch (InterruptedException e) {
