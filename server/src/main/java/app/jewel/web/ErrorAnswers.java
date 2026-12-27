@@ -12,6 +12,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import tools.jackson.core.JacksonException;
 
 /** Turns every exception from a controller into the error form of LLD 8.1. */
@@ -48,6 +49,12 @@ class ErrorAnswers {
             }
         }
         return Problem.of(400, "FIELD_INVALID", Map.of(), fields).answer();
+    }
+
+    /** An ID or number in the address that is not one. */
+    @ExceptionHandler
+    ResponseEntity<Problem> badAddress(MethodArgumentTypeMismatchException e) {
+        return Problem.of(400, "FIELD_INVALID", Map.of(), Map.of(e.getName(), "INVALID")).answer();
     }
 
     @ExceptionHandler

@@ -258,6 +258,137 @@ paths:
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /settings/carats:
+    get:
+      operationId: listCarats
+      summary: The shop's carats, also those switched off
+      responses:
+        "200":
+          description: In the owner's order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CaratList" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","metal":"GOLD","code":"22K","fineness":"916.0","sortOrder":2,"active":true,"version":0}]}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      operationId: addCarat
+      summary: Add a carat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CaratNew" }
+            example: {"metal":"GOLD","code":"14K","fineness":"585.0"}
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carat" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","metal":"GOLD","code":"22K","fineness":"916.0","sortOrder":2,"active":true,"version":0}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /settings/carats/{id}:
+    patch:
+      operationId: changeCarat
+      summary: Change a carat, or switch it off
+      description: The metal and code cannot change. Switch the carat off and add another.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CaratChange" }
+            example: {"version":0,"active":false}
+      responses:
+        "200":
+          description: The carat now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carat" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","metal":"GOLD","code":"22K","fineness":"916.0","sortOrder":2,"active":true,"version":0}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /settings/categories:
+    get:
+      operationId: listCategories
+      summary: The shop's ornament types, also those switched off
+      responses:
+        "200":
+          description: By English name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryList" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","nameEn":"Ring","nameKn":"ಉಂಗುರ","hsn":"7113","wastageType":"PERCENT","wastageValue":"8.000","makingRate":"500.00","minMaking":"800.00","active":true,"version":0}]}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      operationId: addCategory
+      summary: Add an ornament type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryNew" }
+            example: {"nameEn":"Ring","hsn":"7113"}
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","nameEn":"Ring","nameKn":"ಉಂಗುರ","hsn":"7113","wastageType":"PERCENT","wastageValue":"8.000","makingRate":"500.00","minMaking":"800.00","active":true,"version":0}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /settings/categories/{id}:
+    patch:
+      operationId: changeCategory
+      summary: Change an ornament type, or switch it off
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryChange" }
+            example: {"version":0,"makingRate":"550"}
+      responses:
+        "200":
+          description: The type now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","nameEn":"Ring","nameKn":"ಉಂಗುರ","hsn":"7113","wastageType":"PERCENT","wastageValue":"8.000","makingRate":"500.00","minMaking":"800.00","active":true,"version":0}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -518,6 +649,95 @@ components:
     MoneyTyped:
       type: string
       pattern: "^[0-9]{1,12}(\\.[0-9]{1,2})?$"
+
+    Carat:
+      type: object
+      additionalProperties: false
+      required: [id, metal, code, fineness, sortOrder, active, version]
+      properties:
+        id: { type: string, format: uuid }
+        metal: { enum: [GOLD, SILVER, PLATINUM] }
+        code: { type: string }
+        fineness: { type: string, pattern: "^[0-9]{1,3}\\.[0-9]$" }
+        sortOrder: { type: integer }
+        active: { type: boolean }
+        version: { $ref: "#/components/schemas/Version" }
+
+    CaratList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Carat" } }
+
+    CaratNew:
+      type: object
+      required: [metal, code, fineness]
+      properties:
+        metal: { enum: [GOLD, SILVER, PLATINUM] }
+        code: { type: string, minLength: 1, maxLength: 10, description: "Letters, digits, space, point and hyphen." }
+        fineness: { type: string, description: "Above 0, at most 999.9, with one decimal." }
+        sortOrder: { type: integer, minimum: 0, maximum: 999, description: Last when left out. }
+        active: { type: boolean }
+
+    CaratChange:
+      type: object
+      required: [version]
+      properties:
+        fineness: { type: string }
+        sortOrder: { type: integer, minimum: 0, maximum: 999 }
+        active: { type: boolean }
+        version: { $ref: "#/components/schemas/Version" }
+
+    Category:
+      type: object
+      additionalProperties: false
+      required: [id, nameEn, nameKn, hsn, wastageType, wastageValue, makingRate, minMaking, active, version]
+      properties:
+        id: { type: string, format: uuid }
+        nameEn: { type: string }
+        nameKn: { type: [string, "null"] }
+        hsn: { type: [string, "null"] }
+        wastageType: { enum: [PERCENT, GRAMS] }
+        wastageValue: { type: string, pattern: "^[0-9]{1,9}\\.[0-9]{3}$" }
+        makingRate: { $ref: "#/components/schemas/Money" }
+        minMaking: { $ref: "#/components/schemas/Money" }
+        active: { type: boolean }
+        version: { $ref: "#/components/schemas/Version" }
+
+    CategoryList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Category" } }
+
+    CategoryNew:
+      type: object
+      required: [nameEn]
+      properties:
+        nameEn: { type: string, minLength: 1, maxLength: 60, description: Once in a shop. }
+        nameKn: { type: [string, "null"], maxLength: 60 }
+        hsn: { type: [string, "null"], description: "4, 6 or 8 digits." }
+        wastageType: { enum: [PERCENT, GRAMS] }
+        wastageValue: { type: string, description: "Up to 3 decimals. A percent is at most 100." }
+        makingRate: { $ref: "#/components/schemas/MoneyTyped" }
+        minMaking: { $ref: "#/components/schemas/MoneyTyped" }
+        active: { type: boolean }
+
+    CategoryChange:
+      type: object
+      required: [version]
+      properties:
+        nameEn: { type: string, minLength: 1, maxLength: 60 }
+        nameKn: { type: [string, "null"], maxLength: 60 }
+        hsn: { type: [string, "null"] }
+        wastageType: { enum: [PERCENT, GRAMS] }
+        wastageValue: { type: string }
+        makingRate: { $ref: "#/components/schemas/MoneyTyped" }
+        minMaking: { $ref: "#/components/schemas/MoneyTyped" }
+        active: { type: boolean }
+        version: { $ref: "#/components/schemas/Version" }
 
     AppInfo:
       type: object
