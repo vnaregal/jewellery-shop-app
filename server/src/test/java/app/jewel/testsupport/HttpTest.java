@@ -1,5 +1,7 @@
 package app.jewel.testsupport;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -64,6 +66,19 @@ public abstract class HttpTest {
     protected Response askOtp(String mobile) {
         return call("POST", "/api/v1/auth/otp/request", null,
                 Map.of("mobile", mobile, "installId", UUID.randomUUID().toString()));
+    }
+
+    protected Response verifyOtp(String requestId, String otp) {
+        return call("POST", "/api/v1/auth/otp/verify", null, Map.of("requestId", requestId, "otp", otp));
+    }
+
+    /** Asks for an OTP and enters it. The number must be registered. */
+    protected String setupToken(String mobile) {
+        Response asked = askOtp(mobile);
+        assertThat(asked.status()).as(asked.body()).isEqualTo(200);
+        Response r = verifyOtp(asked.json().path("requestId").asString(""), sms.nextOtp(mobile));
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        return r.json().path("setupToken").asString("");
     }
 
     /** Runs the same call n times at the same moment. */

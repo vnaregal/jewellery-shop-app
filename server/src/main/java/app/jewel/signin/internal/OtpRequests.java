@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,7 @@ public class OtpRequests {
     public static final Duration WAIT = Duration.ofSeconds(30);
     static final Duration OTP_LIFE = Duration.ofMinutes(5);
     private static final Duration HOUR = Duration.ofHours(1);
+    private static final int MAX_TRIES = 5;
     private static final int PER_NUMBER = 5;
     private static final int PER_INSTALLATION = 10;
     private static final int PER_ADDRESS = 100;
@@ -70,6 +72,26 @@ public class OtpRequests {
                 """).param("id", id).param("m", mobile).param("u", userId, Types.OTHER).param("h", otpHash, Types.BINARY)
                 .param("i", installId).param("ip", ip.getHostAddress())
                 .param("now", DbTime.of(now)).param("until", DbTime.of(now.plus(OTP_LIFE))).update();
+    }
+
+    /** {@code otpHash} is null when no SMS was sent; then {@code userId} may be null too. */
+    public record Try(UUID userId, byte[] otpHash) {
+    }
+
+    /** Uses up one try. Empty when the code is unknown, used, too old or out of tries. */
+    public Optional<Try> countTry(JdbcClient c, UUID id) {
+        return c.sql("""
+                update otp_request set tries = tries + 1
+                where id = :id and used_at is null and expires_at > :now and tries < :max
+                returning app_user_id, otp_hash
+                """).param("id", id).param("now", DbTime.of(clock.instant())).param("max", MAX_TRIES)
+                .query((r, n) -> new Try(r.getObject("app_user_id", UUID.class), r.getBytes("otp_hash"))).optional();
+    }
+
+    /** False when the same code was used a moment earlier. */
+    public boolean markUsed(JdbcClient c, UUID id, byte[] setupTokenHash) {
+        return c.sql("update otp_request set used_at = :now, setup_token_hash = :h where id = :id and used_at is null")
+                .param("now", DbTime.of(clock.instant())).param("h", setupTokenHash).param("id", id).update() == 1;
     }
 
     void smsStatus(JdbcClient c, UUID id, boolean sent) {
