@@ -43,3 +43,5 @@ logging:
     level: "%5p [%X{requestId:-}]"
 jewel:
   min-app-version: "1.0.0"
+  # True only when a load balancer adds X-Forwarded-For. Otherwise a caller could invent an address.
+  behind-load-balancer: false

@@ -1,0 +1,79 @@
+package app.jewel.signin.internal;
+
+import app.jewel.shared.error.ApiException;
+import java.net.InetAddress;
+import java.sql.Types;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/** The {@code otp_request} table: its rows are both the codes and the count for the limits (LLD 4.5). */
+@Component
+public class OtpRequests {
+
+    public static final Duration WAIT = Duration.ofSeconds(30);
+    static final Duration OTP_LIFE = Duration.ofMinutes(5);
+    private static final Duration HOUR = Duration.ofHours(1);
+    private static final int PER_NUMBER = 5;
+    private static final int PER_INSTALLATION = 10;
+    private static final int PER_ADDRESS = 100;
+    private static final int PER_DAY = 2000;
+    /** Any fixed number no other lock uses. */
+    private static final long LIMITS_LOCK = 0x4A45574F5450L;
+
+    private final Clock clock;
+
+    OtpRequests(Clock clock) {
+        this.clock = clock;
+    }
+
+    /** Refuses a request over a limit. Holds a lock until the row is saved, so requests at one moment all count. */
+    public void checkLimits(JdbcClient c, String mobile, String installId, InetAddress ip) {
+        c.sql("select pg_advisory_xact_lock(:k)").param("k", LIMITS_LOCK).query().singleRow();
+        limit(c, "mobile = :v", mobile, 1, WAIT);
+        limit(c, "mobile = :v", mobile, PER_NUMBER, HOUR);
+        limit(c, "install_id = :v", installId, PER_INSTALLATION, HOUR);
+        limit(c, "ip = cast(:v as inet)", ip.getHostAddress(), PER_ADDRESS, HOUR);
+        // Only messages really sent count here: invented numbers must not close sign-in for everyone.
+        int today = c.sql("select count(*) from otp_request where created_at > :since and otp_hash is not null")
+                .param("since", DbTime.of(clock.instant().minus(Duration.ofDays(1)))).query(Integer.class).single();
+        if (today >= PER_DAY) {
+            throw new ApiException(503, "SMS_UNAVAILABLE");
+        }
+    }
+
+    private void limit(JdbcClient c, String who, String value, int max, Duration window) {
+        Instant now = clock.instant();
+        List<OffsetDateTime> latest = c.sql("select created_at from otp_request where " + who
+                        + " and created_at > :since order by created_at desc limit :max")
+                .param("v", value).param("since", DbTime.of(now.minus(window))).param("max", max)
+                .query(OffsetDateTime.class).list();
+        if (latest.size() == max) {
+            Duration wait = Duration.between(now, latest.getLast().toInstant().plus(window));
+            throw new ApiException(429, "TOO_MANY_REQUESTS",
+                    Map.of("retryAfterSeconds", (int) wait.plusMillis(999).toSeconds()));
+        }
+    }
+
+    /** {@code otpHash} is null when no SMS is sent. No code will match such a row. */
+    public void save(JdbcClient c, UUID id, String mobile, UUID userId, byte[] otpHash, String installId, InetAddress ip) {
+        Instant now = clock.instant();
+        c.sql("""
+                insert into otp_request (id, mobile, app_user_id, otp_hash, install_id, ip, created_at, expires_at)
+                values (:id, :m, :u, :h, :i, cast(:ip as inet), :now, :until)
+                """).param("id", id).param("m", mobile).param("u", userId, Types.OTHER).param("h", otpHash, Types.BINARY)
+                .param("i", installId).param("ip", ip.getHostAddress())
+                .param("now", DbTime.of(now)).param("until", DbTime.of(now.plus(OTP_LIFE))).update();
+    }
+
+    void smsStatus(JdbcClient c, UUID id, boolean sent) {
+        c.sql("update otp_request set sms_status = :s where id = :id")
+                .param("s", sent ? "SENT" : "FAILED").param("id", id).update();
+    }
+}

@@ -19,7 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
 class SecurityConfig implements WebMvcConfigurer {
 
     /** Method and path of each call that needs no token. A test keeps this equal to the {@code @Open} methods. */
-    static final List<String> OPEN_CALLS = List.of("GET /api/v1/app-info");
+    static final List<String> OPEN_CALLS = List.of(
+            "GET /api/v1/app-info",
+            "POST /api/v1/auth/otp/request");
 
     @Bean
     SecurityFilterChain access(HttpSecurity http, JsonMapper json) throws Exception {

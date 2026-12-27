@@ -28,8 +28,17 @@ class ArchitectureTest {
     }
 
     static Set<String> owned(String module) throws IOException {
+        return tables("/module-tables.properties", module);
+    }
+
+    /** Tables a module may read but not write. */
+    static Set<String> readable(String module) throws IOException {
+        return tables("/module-reads.properties", module);
+    }
+
+    private static Set<String> tables(String list, String module) throws IOException {
         Properties p = new Properties();
-        try (InputStream in = ArchitectureTest.class.getResourceAsStream("/module-tables.properties")) {
+        try (InputStream in = ArchitectureTest.class.getResourceAsStream(list)) {
             p.load(in);
         }
         String v = p.getProperty(module, "").trim();
@@ -56,7 +65,8 @@ class ArchitectureTest {
                 try (Stream<Path> files = Files.walk(dir)) {
                     for (Path f : files.filter(p -> p.toString().endsWith(".java")).toList()) {
                         violations.addAll(SqlBoundaryChecker.violations(
-                                module + "/" + f.getFileName(), Files.readString(f), allTables(), owned(module)));
+                                module + "/" + f.getFileName(), Files.readString(f), allTables(), owned(module),
+                                readable(module)));
                     }
                 }
             }
@@ -68,10 +78,26 @@ class ArchitectureTest {
     void checkerCatchesAForeignTable() {
         String source = "class X { String s = \"SELECT * FROM payment WHERE id = 1\"; String t = \"\"\"\n"
                 + "   UPDATE   number_series SET x = 1\n\"\"\"; }";
-        List<String> found = SqlBoundaryChecker.violations("pricing/X.java", source, allTables(), Set.of());
+        List<String> found = SqlBoundaryChecker.violations("pricing/X.java", source, allTables(), Set.of(), Set.of());
         assertThat(found).hasSize(2);
         assertThat(SqlBoundaryChecker.violations("billing/X.java", source, allTables(),
-                Set.of("payment", "number_series"))).isEmpty();
+                Set.of("payment", "number_series"), Set.of())).isEmpty();
+    }
+
+    @Test
+    void readOnlyTablesAreNotWritten() {
+        Set<String> readable = Set.of("membership");
+        assertThat(found("SELECT * FROM membership m JOIN membership n", readable)).isEmpty();
+        assertThat(found("SELECT * FROM membership", Set.of())).hasSize(1);
+        for (String write : List.of("UPDATE membership SET active = true", "INSERT INTO membership (id) VALUES (1)",
+                "DELETE FROM membership", "TRUNCATE TABLE membership", "MERGE INTO membership m")) {
+            assertThat(found(write, readable)).as(write).hasSize(1);
+        }
+    }
+
+    private static List<String> found(String sql, Set<String> readable) {
+        return SqlBoundaryChecker.violations("signin/X.java", "class X { String s = \"" + sql + "\"; }", allTables(),
+                Set.of(), readable);
     }
 
     @Test

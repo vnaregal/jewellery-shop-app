@@ -1,4 +1,4 @@
-package testprobe;
+package testkit;
 
 import app.jewel.shared.access.Open;
 import jakarta.validation.Valid;

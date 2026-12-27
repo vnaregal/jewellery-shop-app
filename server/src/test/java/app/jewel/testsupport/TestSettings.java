@@ -17,6 +17,10 @@ public final class TestSettings {
         s.put("spring.datasource.password", "app");
         s.put("spring.flyway.user", "jewel_owner");
         s.put("spring.flyway.password", "owner");
+        for (String set : new String[] {"otp", "pin"}) {
+            s.put("jewel.keys." + set + ".current", "1");
+            s.put("jewel.keys." + set + ".values.1", "dGVzdCBvbmx5IGtleSwgbmV2ZXIgdXNlZCBhbnl3aGVyZSBlbHNl");
+        }
         return s;
     }
 

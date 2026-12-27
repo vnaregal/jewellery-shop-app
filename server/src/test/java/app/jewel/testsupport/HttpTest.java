@@ -4,22 +4,33 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import testkit.HttpBeans;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Runs the real server on a random port against the test database, with a clock the test controls. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(HttpTest.Beans.class)
+@Import(HttpBeans.class)
 public abstract class HttpTest {
 
     protected static final JsonMapper JSON = JsonMapper.builder().build();
@@ -29,19 +40,51 @@ public abstract class HttpTest {
     protected int port;
     @Autowired
     protected TestClock clock;
+    @Autowired
+    protected RecordingSmsSender sms;
     protected final Fixtures fx = new Fixtures();
+    protected final JdbcClient db = JdbcClient.create(TestDb.get().owner());
 
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) {
         TestSettings.all().forEach((k, v) -> registry.add(k, () -> v));
     }
 
-    @TestConfiguration
-    static class Beans {
-        @Bean
-        @Primary
-        TestClock testClock() {
-            return new TestClock();
+    /** All HTTP tests share one server and its data. A day later, no limit from an earlier test counts any more. */
+    @BeforeEach
+    void nextDay() {
+        clock.advance(Duration.ofHours(25));
+    }
+
+    protected static String newMobile() {
+        return "+919" + "%09d".formatted(ThreadLocalRandom.current().nextInt(1_000_000_000));
+    }
+
+    /** From a new installation, so that only the limits of the number and the address apply. */
+    protected Response askOtp(String mobile) {
+        return call("POST", "/api/v1/auth/otp/request", null,
+                Map.of("mobile", mobile, "installId", UUID.randomUUID().toString()));
+    }
+
+    /** Runs the same call n times at the same moment. */
+    protected static <T> List<T> atOnce(int n, Callable<T> work) {
+        CountDownLatch go = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(n)) {
+            List<Future<T>> running = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                running.add(pool.submit(() -> {
+                    go.await();
+                    return work.call();
+                }));
+            }
+            go.countDown();
+            List<T> out = new ArrayList<>();
+            for (Future<T> f : running) {
+                out.add(f.get(30, TimeUnit.SECONDS));
+            }
+            return out;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         }
     }
 
