@@ -1,0 +1,6 @@
+~$*
+.superpowers/
+server/target/
+*.class
+.idea/
+.vscode/
