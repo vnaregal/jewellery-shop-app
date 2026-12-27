@@ -12,6 +12,7 @@ import app.jewel.signin.internal.OtpRequests.Try;
 import app.jewel.signin.internal.PeopleReader;
 import app.jewel.signin.internal.PeopleReader.Person;
 import app.jewel.signin.internal.PinRules;
+import app.jewel.signin.internal.ReviewAccount;
 import app.jewel.signin.internal.Secrets;
 import app.jewel.signin.internal.Sessions;
 import app.jewel.signin.internal.Sessions.Live;
@@ -42,9 +43,10 @@ public class SignIn {
     private final Secrets secrets;
     private final SmsDispatch sms;
     private final SignInLog log;
+    private final ReviewAccount review;
 
     SignIn(PlainTx plainTx, PeopleReader people, OtpRequests otps, Devices devices, Sessions sessions, Secrets secrets,
-            SmsDispatch sms, SignInLog log) {
+            SmsDispatch sms, SignInLog log, ReviewAccount review) {
         this.plainTx = plainTx;
         this.people = people;
         this.otps = otps;
@@ -53,6 +55,7 @@ public class SignIn {
         this.secrets = secrets;
         this.sms = sms;
         this.log = log;
+        this.review = review;
     }
 
     /** Does the same work and gives the same answer for every number, so it does not show who is registered. */
@@ -63,7 +66,8 @@ public class SignIn {
         boolean send = person.isPresent()
                 && (person.get().platformAdmin() || shops.stream().anyMatch(ShopAccess::usable));
         UUID requestId = UUID.randomUUID();
-        String otp = secrets.newOtp();
+        Optional<String> fixed = send ? review.code(number, person.get().platformAdmin(), shops) : Optional.empty();
+        String otp = fixed.orElseGet(secrets::newOtp);
         byte[] hash = secrets.otpHash(requestId, otp);
         plainTx.run(c -> {
             otps.checkLimits(c, number, installId, ip);
@@ -71,7 +75,7 @@ public class SignIn {
             log.write(c, Event.OTP_REQUESTED, person.map(Person::id).orElse(null), null, null, ip);
             return null;
         });
-        if (send) {
+        if (send && fixed.isEmpty()) {
             sms.send(requestId, number, otp);
         }
         return new OtpRequested(requestId, (int) OtpRequests.WAIT.toSeconds());

@@ -11,6 +11,7 @@ import java.util.TimeZone;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 class StartupTest {
 
@@ -31,9 +32,12 @@ class StartupTest {
     @Test
     void startsAsAppLoginInUtc() {
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Calcutta"));
-        try (var context = start(Map.of())) {
+        try (var context = start(Map.of("jewel.platform-admin-mobile", "98000 00002"))) {
             assertThat(context.isRunning()).isTrue();
             assertThat(TimeZone.getDefault().getID()).isEqualTo("UTC");
+            assertThat(JdbcClient.create(TestDb.get().owner())
+                    .sql("select count(*) from app_user where is_platform_admin").query(Integer.class).single())
+                    .as("first administrator").isPositive();
         }
     }
 

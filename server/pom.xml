@@ -72,7 +72,7 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
           <jdkToolchain><version>25</version></jdkToolchain>
-          <argLine>-Xmx384m -XX:+UseSerialGC -XX:TieredStopAtLevel=1</argLine>
+          <argLine>-Xmx384m -XX:+UseSerialGC</argLine>
         </configuration>
       </plugin>
     </plugins>

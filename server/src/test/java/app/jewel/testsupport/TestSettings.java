@@ -6,6 +6,9 @@ import java.util.Map;
 /** Settings that let the server start against the test container. */
 public final class TestSettings {
 
+    public static final String REVIEW_MOBILE = "+919000000001";
+    public static final String REVIEW_CODE = "246810";
+
     private TestSettings() {
     }
 
@@ -21,6 +24,9 @@ public final class TestSettings {
             s.put("jewel.keys." + set + ".current", "1");
             s.put("jewel.keys." + set + ".values.1", "dGVzdCBvbmx5IGtleSwgbmV2ZXIgdXNlZCBhbnl3aGVyZSBlbHNl");
         }
+        s.put("jewel.review.mobile", REVIEW_MOBILE);
+        s.put("jewel.review.code", REVIEW_CODE);
+        s.put("jewel.cleaning.enabled", "false"); // tests call the tasks themselves
         return s;
     }
 

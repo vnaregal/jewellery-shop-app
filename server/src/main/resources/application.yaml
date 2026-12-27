@@ -45,3 +45,11 @@ jewel:
   min-app-version: "1.0.0"
   # True only when a load balancer adds X-Forwarded-For. Otherwise a caller could invent an address.
   behind-load-balancer: false
+  # Becomes the platform administrator at the first start. Has no effect once there is one.
+  platform-admin-mobile: ""
+  # App store reviewer: this number signs in with this 6-digit code, to demonstration shops only.
+  review:
+    mobile: ""
+    code: ""
+  cleaning:
+    enabled: true
