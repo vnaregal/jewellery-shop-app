@@ -3,10 +3,10 @@ package app.jewel.setup;
 import app.jewel.audit.Audit;
 import app.jewel.setup.Carat.Metal;
 import app.jewel.setup.internal.CaratStore;
-import app.jewel.setup.internal.Names;
 import app.jewel.shared.access.RequiresRole;
 import app.jewel.shared.access.Role;
 import app.jewel.shared.error.ApiException;
+import app.jewel.shared.error.Unique;
 import app.jewel.shared.input.Fields;
 import app.jewel.shared.input.Fields.Need;
 import app.jewel.shared.input.Items;
@@ -56,7 +56,7 @@ class CaratController {
         Fields f = Fields.of(body);
         Metal metal = f.choice("metal", null, Metal.class);
         String code = f.code("code", null, CODE, Need.REQUIRED);
-        return Names.unique(() -> tenantTx.run(person.tenantId(), tx -> {
+        return Unique.or("NAME_IN_USE", () -> tenantTx.run(person.tenantId(), tx -> {
             Carat c = read(f, new Carat(null, metal, code, null, store.nextPlace(tx), true, 0), 0);
             UUID id = store.add(tx, person.tenantId(), c);
             audit.record(tx, person.tenantId(), person.membershipId(), "CARAT_ADDED", "carat", id, null, c, null);

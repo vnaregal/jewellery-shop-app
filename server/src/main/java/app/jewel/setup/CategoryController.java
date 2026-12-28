@@ -4,10 +4,10 @@ import app.jewel.audit.Audit;
 import app.jewel.setup.internal.Category;
 import app.jewel.setup.internal.Category.WastageType;
 import app.jewel.setup.internal.CategoryStore;
-import app.jewel.setup.internal.Names;
 import app.jewel.shared.access.RequiresRole;
 import app.jewel.shared.access.Role;
 import app.jewel.shared.error.ApiException;
+import app.jewel.shared.error.Unique;
 import app.jewel.shared.input.Fields;
 import app.jewel.shared.input.Fields.Need;
 import app.jewel.shared.input.Items;
@@ -56,7 +56,7 @@ class CategoryController {
     @ResponseStatus(HttpStatus.CREATED)
     Category add(@RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
         Category c = read(Fields.of(body), Category.NEW, 0);
-        return Names.unique(() -> tenantTx.run(person.tenantId(), tx -> {
+        return Unique.or("NAME_IN_USE", () -> tenantTx.run(person.tenantId(), tx -> {
             UUID id = store.add(tx, person.tenantId(), c);
             audit.record(tx, person.tenantId(), person.membershipId(), "CATEGORY_ADDED", "category", id, null, c, null);
             return store.find(tx, id).orElseThrow();
@@ -68,7 +68,7 @@ class CategoryController {
     Category change(@PathVariable UUID id, @RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
         Fields f = Fields.of(body);
         int version = f.version();
-        return Names.unique(() -> tenantTx.run(person.tenantId(), tx -> {
+        return Unique.or("NAME_IN_USE", () -> tenantTx.run(person.tenantId(), tx -> {
             Category now = store.find(tx, id).orElseThrow(ApiException::notFound);
             Category next = read(f, now, version);
             if (version != now.version()) {

@@ -1,21 +1,16 @@
-package app.jewel.setup.internal;
+package app.jewel.shared.error;
 
-import app.jewel.shared.error.ApiException;
 import java.util.function.Supplier;
 import org.springframework.dao.DuplicateKeyException;
 
-/** What the database allows only once in a shop. */
-public final class Names {
+/** Turns the database's refusal of a repeated value into an answer the app can explain. */
+public final class Unique {
 
-    private Names() {
+    private Unique() {
     }
 
     /** {@code save} must hold the whole transaction, because the database has already given it up. */
-    public static <T> T unique(Supplier<T> save) {
-        return unique("NAME_IN_USE", save);
-    }
-
-    public static <T> T unique(String code, Supplier<T> save) {
+    public static <T> T or(String code, Supplier<T> save) {
         try {
             return save.get();
         } catch (DuplicateKeyException e) {

@@ -509,6 +509,119 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /platform/plans:
+    get:
+      operationId: listPlans
+      summary: Every plan, also those switched off
+      responses:
+        "200":
+          description: By name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlanList" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Standard","monthlyPrice":"999.00","active":true,"version":0}]}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      operationId: addPlan
+      summary: Add a plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlanNew" }
+            example: {"name":"Standard","monthlyPrice":"999"}
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Standard","monthlyPrice":"999.00","active":true,"version":0}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /platform/plans/{id}:
+    patch:
+      operationId: changePlan
+      summary: Change a plan, or switch it off
+      description: Shops that have the plan keep it.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlanChange" }
+            example: {"version":0,"active":false}
+      responses:
+        "200":
+          description: The plan now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Standard","monthlyPrice":"999.00","active":true,"version":0}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /platform/shops:
+    get:
+      operationId: listShops
+      summary: Shops with their plans
+      parameters:
+        - { name: status, in: query, schema: { enum: [ACTIVE, BLOCKED] } }
+        - { name: text, in: query, description: Part of the name., schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, description: The nextCursor of the page before., schema: { type: string } }
+      responses:
+        "200":
+          description: By name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShopPage" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Sri Lakshmi Jewellers","status":"ACTIVE","planId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","planName":"Standard","planEndsOn":"2027-12-31","version":0}],"nextCursor":null}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      operationId: createShop
+      summary: Create a shop and its owner
+      description: The shop starts with carats, ornament types and settings. The same key and details give the shop already made.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ShopNew" }
+            example: {"name":"Sri Lakshmi Jewellers","address":"Market Road\nHubballi","stateCode":"29","phone":"0836 555 0100","gstin":null,"ownerName":"Ramesh","ownerMobile":"9876543210","planId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","startsOn":"2027-01-01","endsOn":"2027-12-31"}
+      responses:
+        "201":
+          description: The shop
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShopCreated" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Sri Lakshmi Jewellers","status":"ACTIVE","planId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","planName":"Standard","planEndsOn":"2027-12-31","version":0,"warnings":[]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -923,6 +1036,91 @@ components:
         role: { enum: [OWNER, STAFF, GOLDSMITH] }
         active: { type: boolean }
         version: { $ref: "#/components/schemas/Version" }
+
+    Plan:
+      type: object
+      additionalProperties: false
+      required: [id, name, monthlyPrice, active, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        monthlyPrice: { $ref: "#/components/schemas/Money" }
+        active: { type: boolean }
+        version: { $ref: "#/components/schemas/Version" }
+
+    PlanList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Plan" } }
+
+    PlanNew:
+      type: object
+      required: [name, monthlyPrice]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        monthlyPrice: { $ref: "#/components/schemas/MoneyTyped" }
+        active: { type: boolean }
+
+    PlanChange:
+      type: object
+      required: [version]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        monthlyPrice: { $ref: "#/components/schemas/MoneyTyped" }
+        active: { type: boolean }
+        version: { $ref: "#/components/schemas/Version" }
+
+    PlatformShop:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, planId, planName, planEndsOn, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { enum: [ACTIVE, BLOCKED] }
+        planId: { type: [string, "null"], format: uuid }
+        planName: { type: [string, "null"] }
+        planEndsOn: { type: [string, "null"], format: date }
+        version: { $ref: "#/components/schemas/Version" }
+
+    ShopPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PlatformShop" } }
+        nextCursor: { type: [string, "null"] }
+
+    ShopCreated:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, planId, planName, planEndsOn, version, warnings]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { enum: [ACTIVE, BLOCKED] }
+        planId: { type: [string, "null"], format: uuid }
+        planName: { type: [string, "null"] }
+        planEndsOn: { type: [string, "null"], format: date }
+        version: { $ref: "#/components/schemas/Version" }
+        warnings: { type: array, items: { $ref: "#/components/schemas/Warning" } }
+
+    ShopNew:
+      type: object
+      required: [name, address, stateCode, phone, ownerName, ownerMobile, planId, startsOn, endsOn]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        address: { type: string, minLength: 1, maxLength: 500 }
+        stateCode: { type: string }
+        phone: { type: string }
+        gstin: { type: [string, "null"] }
+        ownerName: { type: string, minLength: 1, maxLength: 100 }
+        ownerMobile: { type: string, description: Somebody who already uses the app then sees both shops. }
+        planId: { type: string, format: uuid }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date, description: The last day on which new work is allowed. }
 
     AppInfo:
       type: object

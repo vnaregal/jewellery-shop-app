@@ -100,6 +100,29 @@ class ArchitectureTest {
                 Set.of(), readable);
     }
 
+    /** The platform administrator may enter a shop only to create it or to change its owner's number (LLD 3.2). */
+    @Test
+    void onlyForShopSetsAShop() throws IOException {
+        List<String> openers = new ArrayList<>();
+        List<String> callers = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(SOURCES.resolve("platform"))) {
+            for (Path f : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String source = Files.readString(f);
+                String name = f.getFileName().toString();
+                if (source.contains("TenantTx")) {
+                    openers.add(name);
+                }
+                if (!name.equals("ForShop.java")) {
+                    for (int i = source.split("runForShop\\(", -1).length; i > 1; i--) {
+                        callers.add(name);
+                    }
+                }
+            }
+        }
+        assertThat(openers).containsExactly("ForShop.java");
+        assertThat(callers).isNotEmpty().hasSizeLessThanOrEqualTo(2).containsOnly("Shops.java");
+    }
+
     @Test
     void pricingHasNoDatabaseDependency() throws IOException {
         List<String> bad = new ArrayList<>();

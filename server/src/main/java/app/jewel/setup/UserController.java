@@ -3,10 +3,10 @@ package app.jewel.setup;
 import app.jewel.audit.Audit;
 import app.jewel.setup.internal.MemberStore;
 import app.jewel.setup.internal.MemberStore.Member;
-import app.jewel.setup.internal.Names;
 import app.jewel.shared.access.RequiresRole;
 import app.jewel.shared.access.Role;
 import app.jewel.shared.error.ApiException;
+import app.jewel.shared.error.Unique;
 import app.jewel.shared.input.Fields;
 import app.jewel.shared.input.Fields.Need;
 import app.jewel.shared.input.Items;
@@ -85,7 +85,7 @@ class UserController {
         String mobile = f.mobile("mobile", null, Need.REQUIRED);
         ShopRole role = f.choice("role", null, ShopRole.class);
         f.check();
-        return Names.unique("MOBILE_IN_USE", () -> tenantTx.run(person.tenantId(), tx -> {
+        return Unique.or("MOBILE_IN_USE", () -> tenantTx.run(person.tenantId(), tx -> {
             UUID id = members.add(tx, person.tenantId(), name, mobile, Role.valueOf(role.name()));
             User added = find(tx, id);
             audit.record(tx, person.tenantId(), person.membershipId(), "USER_ADDED", "membership", id, null, added, null);
@@ -97,7 +97,7 @@ class UserController {
     @PatchMapping("/{id}")
     User change(@PathVariable UUID id, @RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
         Fields f = Fields.of(body);
-        return Names.unique("MOBILE_IN_USE", () -> tenantTx.run(person.tenantId(), tx -> {
+        return Unique.or("MOBILE_IN_USE", () -> tenantTx.run(person.tenantId(), tx -> {
             User now = find(tx, id);
             String name = f.text("name", now.name(), 100, Need.REQUIRED);
             String mobile = f.mobile("mobile", now.mobile(), Need.REQUIRED);
