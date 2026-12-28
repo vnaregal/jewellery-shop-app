@@ -739,6 +739,97 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /customers:
+    get:
+      operationId: listCustomers
+      summary: Find customers
+      parameters:
+        - { name: text, in: query, description: "Digits find part of a mobile number, other text part of a name.", schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, description: The nextCursor of the page before., schema: { type: string } }
+      responses:
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerPage" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi"}],"nextCursor":null}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      operationId: addCustomer
+      summary: Add a customer
+      description: A mobile number that is already there is saved, with the warning `MOBILE_EXISTS`.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerNew" }
+            example: {"name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"9876543210","address":"Vidyanagar\nHubballi","messageConsent":true}
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","version":0,"warnings":[]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /customers/{id}:
+    get:
+      operationId: readCustomer
+      summary: One customer
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The customer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","version":0,"warnings":[]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    patch:
+      operationId: changeCustomer
+      summary: Change a customer
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerChange" }
+            example: {"version":0,"address":"Gokul Road\nHubballi"}
+      responses:
+        "200":
+          description: The customer now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","version":0,"warnings":[]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -1304,6 +1395,72 @@ components:
         entered: { type: boolean }
         rate: { $ref: "#/components/schemas/Money" }
         enteredAt: { type: string, format: date-time }
+
+    CustomerEntry:
+      type: object
+      additionalProperties: false
+      required: [id, name, mobile, address]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mobile: { type: [string, "null"] }
+        address: { type: [string, "null"] }
+
+    CustomerPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CustomerEntry" } }
+        nextCursor: { type: [string, "null"] }
+
+    Customer:
+      type: object
+      additionalProperties: false
+      required: [id, name, mobile, address, deliveryAddress, stateCode, email, pan, gstin, messageConsent, messageConsentAt, version, warnings]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mobile: { type: [string, "null"] }
+        address: { type: [string, "null"] }
+        deliveryAddress: { type: [string, "null"] }
+        stateCode: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        pan: { type: [string, "null"] }
+        gstin: { type: [string, "null"] }
+        messageConsent: { type: boolean }
+        messageConsentAt: { type: [string, "null"], format: date-time }
+        version: { $ref: "#/components/schemas/Version" }
+        warnings: { type: array, items: { $ref: "#/components/schemas/Warning" } }
+
+    CustomerNew:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        mobile: { type: [string, "null"], description: "Indian mobile number, with or without +91." }
+        address: { type: [string, "null"], maxLength: 500 }
+        deliveryAddress: { type: [string, "null"], maxLength: 500 }
+        stateCode: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        pan: { type: [string, "null"] }
+        gstin: { type: [string, "null"] }
+        messageConsent: { type: boolean, description: The server records when it was given. }
+
+    CustomerChange:
+      type: object
+      required: [version]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        mobile: { type: [string, "null"], description: "Indian mobile number, with or without +91." }
+        address: { type: [string, "null"], maxLength: 500 }
+        deliveryAddress: { type: [string, "null"], maxLength: 500 }
+        stateCode: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        pan: { type: [string, "null"] }
+        gstin: { type: [string, "null"] }
+        messageConsent: { type: boolean, description: The server records when it was given. }
+        version: { $ref: "#/components/schemas/Version" }
 
     AppInfo:
       type: object

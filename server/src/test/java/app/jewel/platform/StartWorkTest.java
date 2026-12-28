@@ -64,6 +64,7 @@ class StartWorkTest extends HttpTest {
         assertThat(call("GET", "/api/v1/settings/carats", owner, null).status()).isEqualTo(200);
         assertThat(call("GET", "/api/v1/settings/categories", owner, null).status()).isEqualTo(200);
         assertThat(call("GET", "/api/v1/settings/tax-rules", owner, null).status()).isEqualTo(200);
+        assertThat(save("/api/v1/customers", owner, UUID.randomUUID(), fields("name", "Kavitha")).status()).isEqualTo(201);
         UUID carat = db.sql("select id from carat where tenant_id = :t and code = '22K'").param("t", shop.id())
                 .query(UUID.class).single();
         assertThat(call("POST", "/api/v1/rates", owner, fields("caratId", carat, "rate", "10000")).status()).isEqualTo(201);
