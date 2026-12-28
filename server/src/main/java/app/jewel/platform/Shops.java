@@ -115,10 +115,10 @@ class Shops {
         shops.runForShop(id, tx -> {
             store.find(tx, id).orElseThrow(ApiException::notFound);
             Owner owner = ownerOf(members.activeOwners(tx), ownerId);
-            if (members.moveToNumber(tx, owner.id(), mobile)) {
-                audit.record(tx, administrator, id, "OWNER_NUMBER_CHANGED", null,
-                        Map.of("ownerId", owner.id(), "mobile", mobile), reason);
-            }
+            members.moveToNumber(tx, owner.id(), mobile).ifPresent(old ->
+                    audit.record(tx, administrator, id, "OWNER_NUMBER_CHANGED",
+                            Map.of("ownerId", owner.id(), "mobile", old),
+                            Map.of("ownerId", owner.id(), "mobile", mobile), reason));
             return null;
         });
     }

@@ -119,10 +119,14 @@ class SettingsController {
                 reports, charges, cashLimit, action, panLimit, version);
     }
 
-    /** A PAN the owner typed stays. One that came from the GST number follows it (FR-SHP-10). */
+    /**
+     * A PAN the owner typed stays. One that came from the GST number follows it (FR-SHP-10), also when an app sends the
+     * old PAN along untouched with a new GST number.
+     */
     private static String panFor(Settings now, String gstin, String pan, boolean typed) {
         String fromNumber = gstin == null ? null : new GstNumber(gstin).pan();
         boolean cameFromOld = now.gstin() != null && Objects.equals(now.pan(), new GstNumber(now.gstin()).pan());
-        return pan == null || cameFromOld && !typed ? fromNumber : pan;
+        boolean untouched = !typed || gstin != null && Objects.equals(pan, now.pan());
+        return pan == null || cameFromOld && untouched ? fromNumber : pan;
     }
 }

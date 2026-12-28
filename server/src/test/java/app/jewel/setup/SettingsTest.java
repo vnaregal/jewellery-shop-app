@@ -116,6 +116,15 @@ class SettingsTest extends HttpTest {
         assertThat(cleared.path("gstin").isNull()).isTrue();
     }
 
+    /** An app may send every field of the form, also those that nobody touched. */
+    @Test
+    void untouchedPanFollowsANewGstin() {
+        changed("gstin", GSTIN);
+        assertThat(changed("gstin", "27AAPFU0939F1ZV", "pan", "AABCT1332L").path("pan").asString("")).isEqualTo("AAPFU0939F");
+        assertThat(changed("gstin", null, "pan", "AAPFU0939F").path("pan").asString("")).isEqualTo("AAPFU0939F");
+        assertThat(changed("gstin", GSTIN, "pan", "ZZZPZ9999Z").path("pan").asString("")).isEqualTo("ZZZPZ9999Z");
+    }
+
     @Test
     void refusedValues() {
         Map<String, Object> bad = new HashMap<>();

@@ -135,6 +135,7 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 | `OtherShopTest` | An ID of another shop gives `NOT_FOUND` on every call that takes one, and changes nothing (AC-01) |
 | `NewShopTest`, `ShopChangeTest`, `PlanTest`, `StartWorkTest` | One shop for each key, also when sent twice at once; a wrong owner number or end date can be corrected; no new work after the plan ends |
 | `SettingsTest`, `CaratTest`, `CategoryTest`, `TaxRuleTest`, `UserTest` | GST number checks, versions, dated GST rates, never a shop without an owner |
+| `SameMomentTest` | Of two saves of one record at the same moment, one is saved and the other is told |
 | `RateTest`, `CustomerTest` | A rate counts only on its own day; unusual rates need a second yes; finding customers in English and Kannada |
 | `StartupTest`, `DevSecretsCheckTest` | The server refuses to start unsafely |
 | `SetupAccountsTest`, `CleaningTest` | First administrator, review account, deletion of old rows |

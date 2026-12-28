@@ -109,6 +109,8 @@ class ShopChangeTest extends HttpTest {
             assertThat(r.get("reason")).isEqualTo("Lost phone, checked by call");
             assertThat((String) r.get("value")).contains(next, shop.ownerId().toString());
         });
+        assertThat(db.sql("select old_value ->> 'mobile' from platform_audit where tenant_id = :t").param("t", shop.id())
+                .query(String.class).single()).as("the number to give it back to").isEqualTo(shop.ownerMobile());
         Member staff = addMember(shop.id(), "STAFF");
         refused(owner("mobile", staff.mobile(), "reason", "x"), 409, "MOBILE_IN_USE");
         refused(call("PATCH", "/api/v1/platform/shops/" + UUID.randomUUID() + "/owner", admin,
