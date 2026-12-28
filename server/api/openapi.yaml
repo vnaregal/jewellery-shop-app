@@ -676,6 +676,69 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /rates:
+    get:
+      operationId: listRates
+      summary: Every rate entered
+      parameters:
+        - { name: carat, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, description: This day is included., schema: { type: string, format: date } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, description: The nextCursor of the page before., schema: { type: string } }
+      responses:
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RatePage" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","businessDate":"2026-12-28","rate":"10300.00","enteredAt":"2026-12-28T04:30:00Z","enteredBy":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01"}],"nextCursor":null}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      operationId: enterRate
+      summary: Enter today's rate for a carat
+      description: Staff may do this only when the owner allows it. `RATE_UNUSUAL` means over 10% away from the last rate. Ask the person, and send it again with `confirmBigChange`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RateNew" }
+            example: {"caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","rate":"10300"}
+      responses:
+        "201":
+          description: Entered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Rate" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","businessDate":"2026-12-28","rate":"10300.00","enteredAt":"2026-12-28T04:30:00Z","enteredBy":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01"}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /rates/current:
+    get:
+      operationId: currentRates
+      summary: Today's rate of each carat in use
+      description: A rate counts only on the day it was entered.
+      responses:
+        "200":
+          description: In the owner's order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentRates" }
+              example: {"items":[{"caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","metal":"GOLD","code":"22K","entered":true,"rate":"10300.00","enteredAt":"2026-12-28T04:30:00Z"},{"caratId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","metal":"GOLD","code":"18K","entered":false}]}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -1194,6 +1257,53 @@ components:
         mobile: { type: string }
         reason: { type: string, minLength: 1, maxLength: 500 }
         ownerId: { type: string, format: uuid, description: Needed when the shop has more than one active owner. }
+
+    Rate:
+      type: object
+      additionalProperties: false
+      required: [id, caratId, businessDate, rate, enteredAt, enteredBy]
+      properties:
+        id: { type: string, format: uuid }
+        caratId: { type: string, format: uuid }
+        businessDate: { type: string, format: date, description: The shop's calendar day. }
+        rate: { $ref: "#/components/schemas/Money" }
+        enteredAt: { type: string, format: date-time }
+        enteredBy: { type: string, format: uuid, description: The user's ID. }
+
+    RatePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Rate" } }
+        nextCursor: { type: [string, "null"] }
+
+    RateNew:
+      type: object
+      required: [caratId, rate]
+      properties:
+        caratId: { type: string, format: uuid }
+        rate: { $ref: "#/components/schemas/MoneyTyped" }
+        confirmBigChange: { type: boolean, default: false }
+
+    CurrentRates:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CurrentRate" } }
+
+    CurrentRate:
+      type: object
+      additionalProperties: false
+      required: [caratId, metal, code, entered]
+      properties:
+        caratId: { type: string, format: uuid }
+        metal: { enum: [GOLD, SILVER, PLATINUM] }
+        code: { type: string }
+        entered: { type: boolean }
+        rate: { $ref: "#/components/schemas/Money" }
+        enteredAt: { type: string, format: date-time }
 
     AppInfo:
       type: object
