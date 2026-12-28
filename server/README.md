@@ -1,8 +1,10 @@
 # Jewellery Shop server
 
-What works now: signing in (OTP, PIN, sessions, choice of shop), and below it the database, the price calculation and
-the safe-saving plumbing that later features build on. The calls are described in `api/openapi.yaml`.
-Specs: `docs/superpowers/specs/2026-12-27-server-foundation-design.md` and `2026-12-27-sign-in-design.md`.
+What works now: signing in, creating shops with their plans, a shop's settings, carats, ornament types, GST rates and
+users, daily gold rates, and customers. Below them are the database, the price calculation and the safe-saving plumbing
+that orders and bills will build on. The calls are described in `api/openapi.yaml`.
+Specs, in `docs/superpowers/specs/`: `2026-12-27-server-foundation-design.md`, `2026-12-27-sign-in-design.md` and
+`2026-12-27-shop-setup-design.md`.
 
 ## Run it on your computer
 
@@ -30,6 +32,29 @@ curl -s -H "$J" $B/auth/pin -d '{"setupToken":"<setupToken>","pin":"2580","platf
 curl -s -H "Authorization: Bearer <token>" $B/me
 curl -s -H "$J" $B/auth/pin/verify -d '{"phoneKey":"<phoneKey>","pin":"2580"}'
 #   opens the app again with the PIN alone
+```
+
+Create a shop, with the administrator's token:
+
+```
+A="Authorization: Bearer <token>"
+curl -s -H "$A" -H "$J" $B/platform/plans -d '{"name":"Standard","monthlyPrice":"999"}'
+#   gives the plan's id
+curl -s -H "$A" -H "$J" -H "Idempotency-Key: 5f0c2c1e-3f43-4c55-9d1c-2b8c6a0e7f10" $B/platform/shops -d '{
+  "name":"Sri Lakshmi Jewellers","address":"Market Road, Hubballi","stateCode":"29","phone":"0836 555 0100",
+  "ownerName":"Ramesh","ownerMobile":"9876543210","planId":"<plan id>","startsOn":"2026-12-01","endsOn":"2027-11-30"}'
+#   the key becomes the shop's id; sending the same again gives the same shop
+```
+
+Sign in as the owner with the same three calls as above and the number 9876543210. Then enter a rate and a customer:
+
+```
+O="Authorization: Bearer <owner's token>"
+curl -s -H "$O" $B/settings                # setupMissing lists what the shop still needs before its first bill
+curl -s -H "$O" $B/rates/current           # gives the caratId of 22K
+curl -s -H "$O" -H "$J" $B/rates -d '{"caratId":"<caratId>","rate":"10300"}'
+curl -s -H "$O" -H "$J" -H "Idempotency-Key: 0d1f7a52-90c4-4c39-8a55-6f1f1e2d3c4b" $B/customers -d '{"name":"Kavitha","mobile":"9812345678"}'
+curl -s -H "$O" "$B/customers?text=kav"
 ```
 
 ## Settings
@@ -105,7 +130,12 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 | `SessionTest` | Deactivated, signed out or blocked: refused on the next call on every phone (AC-27); time limits; refresh; sign-out |
 | `PipelineTest`, `ContractTest` | Every call is closed unless listed as open, one form for all errors, and every answer matches `api/openapi.yaml` |
 | `AbuseTest`, `SignInLimitsTest` | A caller without an account cannot use up memory, the log or the database connections; the limits can be set |
-| `LogPrivacyTest` | No number, OTP, PIN, token or phone key in the log |
+| `LogPrivacyTest`, `ShopLogPrivacyTest` | No number, OTP, PIN, token, phone key, name, address, PAN or GST number in the log |
+| `RolesTest` | Who may use each call, for every role. A new call without a row fails the build |
+| `OtherShopTest` | An ID of another shop gives `NOT_FOUND` on every call that takes one, and changes nothing (AC-01) |
+| `NewShopTest`, `ShopChangeTest`, `PlanTest`, `StartWorkTest` | One shop for each key, also when sent twice at once; a wrong owner number or end date can be corrected; no new work after the plan ends |
+| `SettingsTest`, `CaratTest`, `CategoryTest`, `TaxRuleTest`, `UserTest` | GST number checks, versions, dated GST rates, never a shop without an owner |
+| `RateTest`, `CustomerTest` | A rate counts only on its own day; unusual rates need a second yes; finding customers in English and Kannada |
 | `StartupTest`, `DevSecretsCheckTest` | The server refuses to start unsafely |
 | `SetupAccountsTest`, `CleaningTest` | First administrator, review account, deletion of old rows |
 | `ArchitectureTest` | Module boundaries (Spring Modulith), SQL names only its own module's tables, pricing has no database dependency |
@@ -119,5 +149,5 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 
 ## Not built yet
 
-The SMS provider, shop setup and the other HTTP calls, PDF documents and the Kannada check, the Flutter app, sales,
+The SMS provider, orders, bills and payments, PDF documents and the Kannada check, the Flutter app, sales,
 repairs, reports, hosting and launch tests. Each is its own sub-project (spec section 1).

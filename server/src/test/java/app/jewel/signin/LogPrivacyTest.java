@@ -3,46 +3,27 @@ package app.jewel.signin;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import app.jewel.testsupport.HttpTest;
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.classic.spi.ThrowableProxyUtil;
-import ch.qos.logback.core.AppenderBase;
+import app.jewel.testsupport.LogCapture;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 
 class LogPrivacyTest extends HttpTest {
 
-    private final List<String> lines = new CopyOnWriteArrayList<>();
-    private final Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
-    private final Logger ours = (Logger) LoggerFactory.getLogger("app.jewel");
-    private final AppenderBase<ILoggingEvent> capture = new AppenderBase<>() {
-        @Override
-        protected void append(ILoggingEvent e) {
-            lines.add(e.getFormattedMessage() + e.getMDCPropertyMap()
-                    + (e.getThrowableProxy() == null ? "" : ThrowableProxyUtil.asString(e.getThrowableProxy())));
-        }
-    };
+    private LogCapture log;
 
     @BeforeEach
     void startCapture() {
-        capture.setContext(root.getLoggerContext());
-        capture.start();
-        root.addAppender(capture);
-        ours.setLevel(Level.DEBUG);
+        log = new LogCapture();
     }
 
     @AfterEach
     void stopCapture() {
-        root.detachAppender(capture);
-        ours.setLevel(null);
+        log.close();
     }
 
     @Test
@@ -71,6 +52,7 @@ class LogPrivacyTest extends HttpTest {
         call("GET", "/test/fail", null, null); // proves that the capture works
         Thread.sleep(300); // the SMS thread
 
+        List<String> lines = log.lines();
         assertThat(lines).anyMatch(l -> l.contains("secret")).anyMatch(l -> l.startsWith("SMS for request"));
         secrets.forEach((name, value) -> {
             assertThat(value).as(name).isNotEmpty();
