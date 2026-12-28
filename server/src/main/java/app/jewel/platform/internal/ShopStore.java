@@ -71,6 +71,15 @@ public class ShopStore {
                 """).param("id", id).query(String.class).optional();
     }
 
+    /** Raises the version, and sets the status when one is given. False when someone else was faster. */
+    public boolean change(JdbcClient tx, UUID id, int version, Status status) {
+        return tx.sql("""
+                update tenant set status = coalesce(cast(:status as text), status), version = version + 1
+                where id = :id and version = :version
+                """).param("status", status == null ? null : status.name()).param("id", id)
+                .param("version", version).update() == 1;
+    }
+
     public void addPlan(JdbcClient tx, UUID tenantId, UUID planId, LocalDate startsOn, LocalDate endsOn, UUID by) {
         tx.sql("""
                 insert into subscription (tenant_id, plan_id, starts_on, ends_on, recorded_by, recorded_at)

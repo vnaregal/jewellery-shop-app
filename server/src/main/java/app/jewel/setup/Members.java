@@ -39,18 +39,19 @@ public class Members {
 
     /**
      * Gives this place in the shop to the person with another number. The old number loses this shop on its next
-     * request; its other shops do not change.
+     * request; its other shops do not change. False when it is the number they already have.
      */
-    public void moveToNumber(JdbcClient tx, UUID memberId, String mobile) {
+    public boolean moveToNumber(JdbcClient tx, UUID memberId, String mobile) {
         Member now = store.find(tx, memberId).orElseThrow(ApiException::notFound);
         UUID person = people.personFor(tx, mobile);
         if (person.equals(now.userId())) {
-            return;
+            return false;
         }
         checkFree(tx, person);
         if (!store.change(tx, new Member(now.id(), person, now.name(), now.role(), now.active(), now.version()))) {
             throw ApiException.versionChanged();
         }
+        return true;
     }
 
     public List<Owner> activeOwners(JdbcClient tx) {

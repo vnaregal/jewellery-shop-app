@@ -8,6 +8,7 @@ import app.jewel.setup.NewShop;
 import app.jewel.setup.ShopSettings;
 import app.jewel.shared.access.RequiresRole;
 import app.jewel.shared.access.Role;
+import app.jewel.shared.error.ApiException;
 import app.jewel.shared.idempotency.OncePerKey;
 import app.jewel.shared.input.Cursor;
 import app.jewel.shared.input.Fields;
@@ -29,6 +30,8 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -76,6 +79,47 @@ class ShopController {
         String hash = HexFormat.of().formatHex(OncePerKey.hash(body));
         ShopRow shop = shops.create(id, hash, start, person.userId());
         return new Created(shop, ShopSettings.gstWarnings(start.details().gstin(), start.details().stateCode()));
+    }
+
+    /** Either the status with a reason, or a plan with its dates. */
+    @RequiresRole(Role.PLATFORM_ADMIN)
+    @PatchMapping("/{id}")
+    ShopRow change(@PathVariable UUID id, @RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
+        Fields f = Fields.of(body);
+        int version = f.version();
+        boolean plan = f.sent("planId") || f.sent("startsOn") || f.sent("endsOn");
+        if (!plan) {
+            Status status = f.choice("status", null, Status.class);
+            String reason = reason(f);
+            return shops.setStatus(id, version, status, reason, person.userId());
+        }
+        f.refuse("status");
+        UUID planId = f.id("planId", null);
+        LocalDate startsOn = f.date("startsOn", null);
+        LocalDate endsOn = f.date("endsOn", null);
+        checkOrder(f, startsOn, endsOn);
+        f.check();
+        return shops.recordPlan(id, version, planId, startsOn, endsOn, person.userId());
+    }
+
+    @RequiresRole(Role.PLATFORM_ADMIN)
+    @PatchMapping("/{id}/owner")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void changeOwnerNumber(@PathVariable UUID id, @RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
+        Fields f = Fields.of(body);
+        String mobile = f.mobile("mobile", null, Need.REQUIRED);
+        UUID ownerId = f.sent("ownerId") ? f.id("ownerId", null) : null;
+        shops.changeOwnerNumber(id, ownerId, mobile, reason(f), person.userId());
+    }
+
+    /** Reads the reason as the last field: other bad fields are reported first. */
+    private static String reason(Fields f) {
+        String reason = f.text("reason", null, 500, Need.OPTIONAL);
+        f.check();
+        if (reason == null) {
+            throw new ApiException(422, "REASON_NEEDED");
+        }
+        return reason;
     }
 
     private static Shops.Start read(Fields f) {

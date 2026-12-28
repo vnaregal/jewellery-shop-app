@@ -622,6 +622,60 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /platform/shops/{id}:
+    patch:
+      operationId: changeShop
+      summary: Block or reactivate a shop, or record its plan
+      description: Send either `status` and `reason`, or `planId`, `startsOn` and `endsOn`. The plan recorded last counts, so a wrong date is corrected by recording it again.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ShopChange" }
+            example: {"version":0,"status":"BLOCKED","reason":"Not paid"}
+      responses:
+        "200":
+          description: The shop now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformShop" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Sri Lakshmi Jewellers","status":"BLOCKED","planId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","planName":"Standard","planEndsOn":"2027-12-31","version":1}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /platform/shops/{id}/owner:
+    patch:
+      operationId: changeOwnerNumber
+      summary: Change an owner's mobile number
+      description: First check who is asking. The old number loses this shop at once. `OWNER_NEEDED` lists the owners when there is more than one.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OwnerNumber" }
+            example: {"mobile":"9876543210","reason":"Lost phone, checked by call"}
+      responses:
+        "204":
+          description: Changed
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -1121,6 +1175,25 @@ components:
         planId: { type: string, format: uuid }
         startsOn: { type: string, format: date }
         endsOn: { type: string, format: date, description: The last day on which new work is allowed. }
+
+    ShopChange:
+      type: object
+      required: [version]
+      properties:
+        status: { enum: [ACTIVE, BLOCKED] }
+        reason: { type: string, maxLength: 500 }
+        planId: { type: string, format: uuid }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+        version: { $ref: "#/components/schemas/Version" }
+
+    OwnerNumber:
+      type: object
+      required: [mobile, reason]
+      properties:
+        mobile: { type: string }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        ownerId: { type: string, format: uuid, description: Needed when the shop has more than one active owner. }
 
     AppInfo:
       type: object
