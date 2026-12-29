@@ -1,10 +1,10 @@
 # Jewellery Shop server
 
 What works now: signing in, creating shops with their plans, a shop's settings, carats, ornament types, GST rates and
-users, daily gold rates, and customers. Below them are the database, the price calculation and the safe-saving plumbing
-that orders and bills will build on. The calls are described in `api/openapi.yaml`.
-Specs, in `docs/superpowers/specs/`: `2026-12-27-server-foundation-design.md`, `2026-12-27-sign-in-design.md` and
-`2026-12-27-shop-setup-design.md`.
+users, daily gold rates, customers, and custom orders from the estimate to the finished ornament, with the goldsmiths'
+own list. Payments and bills are next. The calls are described in `api/openapi.yaml`.
+Specs, in `docs/superpowers/specs/`: `2026-12-27-server-foundation-design.md`, `2026-12-27-sign-in-design.md`,
+`2026-12-27-shop-setup-design.md` and `2026-12-29-orders-design.md`.
 
 ## Run it on your computer
 
@@ -55,6 +55,24 @@ curl -s -H "$O" $B/rates/current           # gives the caratId of 22K
 curl -s -H "$O" -H "$J" $B/rates -d '{"caratId":"<caratId>","rate":"10300"}'
 curl -s -H "$O" -H "$J" -H "Idempotency-Key: 0d1f7a52-90c4-4c39-8a55-6f1f1e2d3c4b" $B/customers -d '{"name":"Kavitha","mobile":"9812345678"}'
 curl -s -H "$O" "$B/customers?text=kav"
+```
+
+Make an estimate, book it, and take it to READY, still with the owner's token:
+
+```
+K() { echo "Idempotency-Key: $(openssl rand -hex 16 | sed -E 's/(.{8})(.{4})(.{4})(.{4})/\1-\2-\3-\4-/')"; }   # a new key for each save
+curl -s -H "$O" $B/settings/categories     # gives the categoryId of an ornament type, whose usual charges start at zero
+curl -s -H "$O" -H "$J" -H "$(K)" $B/orders -d '{"customerId":"<customer id>","items":[
+  {"categoryId":"<categoryId>","caratId":"<caratId>","description":"Rope chain","grossWeight":"10.500"}]}'
+#   gives the order's id, the item's id and balance.billTotal
+curl -s -H "$O" -H "$J" -H "$(K)" $B/orders/<order id>/confirm -d '{"version":1,"expectedTotal":"<billTotal>"}'
+#   ORD-1001, with today's rate locked
+I=$B/orders/<order id>/items/<item id>
+curl -s -H "$O" -H "$J" -H "$(K)" $I/progress -d '{"version":1,"newStatus":"IN_PROGRESS"}'
+curl -s -H "$O" -H "$J" -H "$(K)" $I/progress -d '{"version":2,"newStatus":"QUALITY_CHECK","note":"Polished"}'
+curl -s -H "$O" -H "$J" -H "$(K)" $I/complete -d '{"version":3,"grossWeight":"10.900"}'
+#   the order is READY, with the final price at the locked rate
+curl -s -H "$O" "$B/orders?status=READY"
 ```
 
 ## Settings
@@ -130,13 +148,20 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 | `SessionTest` | Deactivated, signed out or blocked: refused on the next call on every phone (AC-27); time limits; refresh; sign-out |
 | `PipelineTest`, `ContractTest` | Every call is closed unless listed as open, one form for all errors, and every answer matches `api/openapi.yaml` |
 | `AbuseTest`, `SignInLimitsTest` | A caller without an account cannot use up memory, the log or the database connections; the limits can be set |
-| `LogPrivacyTest`, `ShopLogPrivacyTest` | No number, OTP, PIN, token, phone key, name, address, PAN or GST number in the log |
+| `LogPrivacyTest`, `ShopLogPrivacyTest`, `OrderLogPrivacyTest` | No number, OTP, PIN, token, phone key, name, address, PAN, GST number, note or reason in the log |
 | `RolesTest` | Who may use each call, for every role. A new call without a row fails the build |
 | `OtherShopTest` | An ID of another shop gives `NOT_FOUND` on every call that takes one, and changes nothing (AC-01) |
 | `NewShopTest`, `ShopChangeTest`, `PlanTest`, `StartWorkTest` | One shop for each key, also when sent twice at once; a wrong owner number or end date can be corrected; no new work after the plan ends |
 | `SettingsTest`, `CaratTest`, `CategoryTest`, `TaxRuleTest`, `UserTest` | GST number checks, versions, dated GST rates, never a shop without an owner |
 | `SameMomentTest` | Of two saves of one record at the same moment, one is saved and the other is told |
 | `RateTest`, `CustomerTest` | A rate counts only on its own day; unusual rates need a second yes; finding customers in English and Kannada |
+| `PreviewTest`, `CalculationsTest`, `DraftTest` | Prices of the SRS example; usual charges, reasons and the staff discount limit; estimates that are not booked follow today's rate |
+| `BookingTest` | No booking without today's rate (AC-02); each carat's rate is locked (AC-03, AC-04); a changed total is shown first; 20 bookings at once leave no gap in the numbers |
+| `ChangeTest`, `CancelTest`, `StepsTest`, `ProgressTest` | Changes keep the locked rate and every earlier estimate; the steps of items and orders |
+| `GoldsmithTest` | A goldsmith sees only the work they have now, and never a price, a reason or the customer (AC-13) |
+| `CompleteTest`, `RepriceTest` | Final price from the real weight at the locked rate, 1,23,534.00 (AC-05); only the owner changes a locked rate |
+| `OrderListTest` | Filters, overdue from midnight in India, pages while orders are added |
+| `TogetherTest`, `WholeOrderTest` | Two people on one order at the same moment; every save sent twice is done once (AC-14); booked orders can be finished after the plan ends (AC-15) |
 | `StartupTest`, `DevSecretsCheckTest` | The server refuses to start unsafely |
 | `SetupAccountsTest`, `CleaningTest` | First administrator, review account, deletion of old rows |
 | `ArchitectureTest` | Module boundaries (Spring Modulith), SQL names only its own module's tables, pricing has no database dependency |
@@ -150,5 +175,5 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 
 ## Not built yet
 
-The SMS provider, orders, bills and payments, PDF documents and the Kannada check, the Flutter app, sales,
+The SMS provider, bills and payments, PDF documents and the Kannada check, the Flutter app, sales,
 repairs, reports, hosting and launch tests. Each is its own sub-project (spec section 1).
