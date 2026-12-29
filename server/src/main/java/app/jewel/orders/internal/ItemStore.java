@@ -68,9 +68,9 @@ public class ItemStore {
         return values(tx.sql("""
                 insert into order_item (tenant_id, job_id, line_no, category_id, carat_id, description, design_notes,
                     promised_on, status, locked_rate, locked_rate_id, locked_at, current_calculation_id,
-                    final_calculation_id, huid, cancel_reason)
+                    final_calculation_id, owners_discount, huid, cancel_reason)
                 values (:t, :job, :line, :category, :carat, :description, :notes, :promised, :status, :rate, :rateId,
-                    :lockedAt, :estimate, :final, :huid, :reason)
+                    :lockedAt, :estimate, :final, :owners, :huid, :reason)
                 returning id
                 """).param("t", tenantId).param("job", i.jobId()).param("line", i.lineNo()), i).query(UUID.class).single();
     }
@@ -81,7 +81,7 @@ public class ItemStore {
                 update order_item set category_id = :category, carat_id = :carat, description = :description,
                     design_notes = :notes, promised_on = :promised, status = :status, locked_rate = :rate,
                     locked_rate_id = :rateId, locked_at = :lockedAt, current_calculation_id = :estimate,
-                    final_calculation_id = :final, huid = :huid, cancel_reason = :reason, version = version + 1
+                    final_calculation_id = :final, owners_discount = :owners, huid = :huid, cancel_reason = :reason, version = version + 1
                 where id = :id and version = :version
                 """).param("id", i.id()).param("version", i.version()), i).update() == 1;
     }
@@ -91,7 +91,7 @@ public class ItemStore {
                 .param("notes", i.designNotes()).param("promised", i.promisedOn()).param("status", i.status())
                 .param("rate", i.lockedRate()).param("rateId", i.lockedRateId())
                 .param("lockedAt", i.lockedAt() == null ? null : DbTime.of(i.lockedAt())).param("estimate", i.estimateId())
-                .param("final", i.finalId()).param("huid", i.huid()).param("reason", i.cancelReason());
+                .param("final", i.finalId()).param("owners", i.ownersDiscount()).param("huid", i.huid()).param("reason", i.cancelReason());
     }
 
     void addVersion(JdbcClient tx, UUID tenantId, UUID itemId, UUID calculationId, String reason, UUID memberId) {
@@ -132,6 +132,7 @@ public class ItemStore {
                 r.getString("design_notes"), r.getObject("promised_on", LocalDate.class), r.getString("status"),
                 r.getBigDecimal("locked_rate"), r.getObject("locked_rate_id", UUID.class), DbTime.read(r, "locked_at"),
                 r.getObject("current_calculation_id", UUID.class), r.getObject("final_calculation_id", UUID.class),
+                r.getBoolean("owners_discount"),
                 r.getString("huid"), r.getString("cancel_reason"), r.getInt("version"));
     }
 }

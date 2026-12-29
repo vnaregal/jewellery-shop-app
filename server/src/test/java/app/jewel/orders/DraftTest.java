@@ -169,4 +169,15 @@ class DraftTest extends OrderTest {
         assertThat(a.reason()).isEqualTo("Old customer");
         assertThat(a.byMember()).isEqualTo(shop.ownerId());
     }
+
+    /** Two screens with the same draft: the older one must not undo what the other saved. */
+    @Test
+    void oldScreenAfterAnItemCall() {
+        JsonNode o = draft(item());
+        JsonNode i = o.path("items").path(0);
+        done(call("PATCH", path(o) + "/items/" + text(i, "id"), shop.owner(),
+                body(i.path("version").asInt(), "designNotes", "Hook clasp")), 200);
+        refused(patch(o, "items", List.of(Map.of("id", text(i, "id"), "designNotes", "Old notes"))), 409, "VERSION_CHANGED");
+        assertThat(text(read(o), "items", "0", "designNotes")).isEqualTo("Hook clasp");
+    }
 }

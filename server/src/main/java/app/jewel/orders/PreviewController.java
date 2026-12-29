@@ -79,7 +79,7 @@ class PreviewController {
             TodayRate rate = today.get(i.caratId());
             prices.add(calculations.price(i.price(), rate.id(), rate.rate(), gst, i.reason()));
         }
-        rules.checkDiscount(tx, person.role(), BigDecimal.ZERO, ShopLists.discount(prices), true);
+        rules.checkDiscount(tx, person.role(), ShopLists.discount(prices));
         BigDecimal total = calculations.total(prices);
         InvoiceTotals sums = Pricing.invoiceTotals(prices.stream().map(Price::result).toList());
         return new Preview(prices.stream().map(PriceView::of).toList(), sums.taxable(), sums.cgst(), sums.sgst(),

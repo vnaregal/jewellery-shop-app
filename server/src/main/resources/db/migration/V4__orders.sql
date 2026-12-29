@@ -7,6 +7,9 @@ ALTER TABLE order_item
     ADD CONSTRAINT order_item_lock_complete CHECK (
         (locked_rate IS NULL) = (locked_rate_id IS NULL) AND (locked_rate IS NULL) = (locked_at IS NULL));
 
+-- The owner gave the present discount, so it does not count towards the limit for staff (LLD 6.3).
+ALTER TABLE order_item ADD COLUMN owners_discount boolean NOT NULL DEFAULT false;
+
 -- Lists show the newest job first, a page at a time.
 CREATE INDEX job_newest ON job (tenant_id, type, created_at DESC, id DESC);
 

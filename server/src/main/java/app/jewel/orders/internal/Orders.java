@@ -10,6 +10,7 @@ import app.jewel.jobs.Jobs;
 import app.jewel.jobs.Price;
 import app.jewel.jobs.PriceInput;
 import app.jewel.jobs.Work;
+import app.jewel.orders.internal.ChargeRules.Discount;
 import app.jewel.platform.StartWork;
 import app.jewel.pricing.TaxRates;
 import app.jewel.rates.Rates;
@@ -104,7 +105,7 @@ public class Orders {
         LocalDate today = days.today(tx, person.tenantId());
         wanted.forEach(w -> ItemReader.checkDate(w.promisedOn(), null, today));
         List<Price> prices = atTodaysRates(tx, person, wanted);
-        checkRules(tx, person, wanted, prices, BigDecimal.ZERO, wanted.stream().anyMatch(w -> discountTyped(w.price(), null)));
+        checkRules(tx, person, null, wanted, prices);
 
         Job job = jobs.create(tx, person.tenantId(), TYPE, customer, DRAFT, person.membershipId());
         for (int i = 0; i < wanted.size(); i++) {
@@ -130,8 +131,7 @@ public class Orders {
         LocalDate today = days.today(tx, person.tenantId());
         wanted.forEach(w -> ItemReader.checkDate(w.promisedOn(), w.id() == null ? null : open.item(w.id()).promisedOn(), today));
         List<Price> prices = atTodaysRates(tx, person, wanted);
-        checkRules(tx, person, wanted, prices, open.discount(), wanted.stream()
-                .anyMatch(w -> discountTyped(w.price(), w.id() == null ? null : open.price(open.item(w.id())).input())));
+        checkRules(tx, person, open, wanted, prices);
 
         boolean changed = !customer.equals(open.job.customerId());
         Set<UUID> kept = new HashSet<>();
@@ -144,7 +144,8 @@ public class Orders {
             } else {
                 kept.add(w.id());
                 Item now = open.item(w.id());
-                changed |= change(tx, now, withEstimate(tx, person, open, now.with(w), prices.get(i), w.reason()));
+                Item next = now.with(w).withOwnersDiscount(owners(person, open, now, w.price()));
+                changed |= change(tx, now, withEstimate(tx, person, open, next, prices.get(i), w.reason()));
             }
         }
         for (Item left : open.active()) {
@@ -194,7 +195,8 @@ public class Orders {
         startWork.requireCanStartWork(tx, person.tenantId());
         List<Item> items = open.active();
         List<Price> prices = atTodaysRates(tx, person, items.stream().map(i -> asItIs(i, open.price(i).input())).toList());
-        rules.checkDiscount(tx, person.role(), open.discount(), ShopLists.discount(prices), false);
+        rules.checkDiscount(tx, person.role(), open.discounts(), IntStream.range(0, items.size())
+                .mapToObj(i -> new Discount(prices.get(i).result().discount(), items.get(i).ownersDiscount())).toList(), false);
         BigDecimal total = calculations.total(prices);
         if (total.compareTo(expected) != 0) {
             throw new ApiException(409, "TOTAL_CHANGED", Map.of("total", total, "items", IntStream.range(0, items.size())
@@ -235,8 +237,9 @@ public class Orders {
         ItemReader.checkDate(wanted.promisedOn(), null, days.today(tx, person.tenantId()));
         Price price = atTodaysRates(tx, person, List.of(wanted)).getFirst();
         rules.checkCharges(tx, person.role(), wanted.usual(), wanted.price(), wanted.reason());
-        rules.checkDiscount(tx, person.role(), open.discount(), open.discount().add(price.result().discount()),
-                discountTyped(wanted.price(), null));
+        List<Discount> discounts = new ArrayList<>(open.discounts());
+        discounts.add(new Discount(price.result().discount(), false));
+        rules.checkDiscount(tx, person.role(), open.discounts(), discounts, discountTyped(wanted.price(), null));
         int line = open.items.stream().mapToInt(Item::lineNo).max().orElse(0) + 1;
         Item added = add(tx, person, orderId, line, wanted, price, new TodayRate(price.rateId(), price.rate()));
         open.items.add(added);
@@ -265,7 +268,8 @@ public class Orders {
             }
             Price was = open.price(now);
             Price next = nextPrice(tx, person, open, now, f);
-            Item changed = withEstimate(tx, person, open, now, next, next.changeReason());
+            Item changed = withEstimate(tx, person, open, now.withOwnersDiscount(owners(person, open, now, next.input())), next,
+                    next.changeReason());
             if (changed.equals(now)) {
                 return null;
             }
@@ -284,9 +288,9 @@ public class Orders {
         TaxRates gst = tax.jewellery(tx, days.today(tx, person.tenantId()));
         Price next = calculations.price(wanted, now.lockedRateId(), now.lockedRate(), gst, reason);
         rules.checkCharges(tx, person.role(), Charges.of(was), wanted, reason);
-        BigDecimal before = open.discount();
-        BigDecimal after = before.subtract(open.price(now).result().discount()).add(next.result().discount());
-        rules.checkDiscount(tx, person.role(), before, after, discountTyped(wanted, was));
+        List<Discount> after = open.active().stream().map(i -> i != now ? open.discount(i)
+                : new Discount(next.result().discount(), owners(person, open, now, wanted))).toList();
+        rules.checkDiscount(tx, person.role(), open.discounts(), after, discountTyped(wanted, was));
         return next;
     }
 
@@ -340,7 +344,8 @@ public class Orders {
 
     /**
      * The only way to change one item. It locks the order, checks the item's version, runs the change, and then sets the
-     * order's status and total from all its items. The version of the order goes up only when one of these two changes.
+     * order's status and total from all its items. The version of the order goes up only when one of these two changes,
+     * and with every change of a draft, which is also saved as a whole.
      */
     private void changeItem(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f, boolean alsoInDraft,
             ItemChange change) {
@@ -365,7 +370,9 @@ public class Orders {
             throw ApiException.versionChanged();
         }
         open.items.set(open.items.indexOf(now), next);
-        if (!draft) {
+        if (draft) {
+            jobs.save(tx, open.job); // an older screen with the whole draft must not undo this
+        } else {
             settle(tx, person, open);
         }
     }
@@ -457,7 +464,8 @@ public class Orders {
             String huid = ItemReader.huid(f, now);
             Price was = open.price(now);
             Price next = nextPrice(tx, person, open, now, f);
-            Item done = now.withDetails(now.description(), now.designNotes(), now.promisedOn(), huid);
+            Item done = now.withDetails(now.description(), now.designNotes(), now.promisedOn(), huid)
+                    .withOwnersDiscount(owners(person, open, now, next.input()));
             if (now.ready() && next.same(was)) {
                 return done.equals(now) ? null : done;
             }
@@ -534,8 +542,12 @@ public class Orders {
             return prices.get(i.priceId());
         }
 
-        private BigDecimal discount() {
-            return ShopLists.discount(active().stream().map(this::price).toList());
+        private Discount discount(Item i) {
+            return new Discount(price(i).result().discount(), i.ownersDiscount());
+        }
+
+        private List<Discount> discounts() {
+            return active().stream().map(this::discount).toList();
         }
     }
 
@@ -571,10 +583,24 @@ public class Orders {
         }).toList();
     }
 
-    private void checkRules(JdbcClient tx, Principal person, List<ItemRequest> wanted, List<Price> prices,
-            BigDecimal discountBefore, boolean discountTyped) {
-        wanted.forEach(w -> rules.checkCharges(tx, person.role(), w.usual(), w.price(), w.reason()));
-        rules.checkDiscount(tx, person.role(), discountBefore, ShopLists.discount(prices), discountTyped);
+    /** {@code open} is null for a new draft. */
+    private void checkRules(JdbcClient tx, Principal person, Open open, List<ItemRequest> wanted, List<Price> prices) {
+        boolean typed = false;
+        List<Discount> after = new ArrayList<>();
+        for (int i = 0; i < wanted.size(); i++) {
+            ItemRequest w = wanted.get(i);
+            Item now = w.id() == null ? null : open.item(w.id());
+            rules.checkCharges(tx, person.role(), w.usual(), w.price(), w.reason());
+            typed |= discountTyped(w.price(), now == null ? null : open.price(now).input());
+            after.add(new Discount(prices.get(i).result().discount(), owners(person, open, now, w.price())));
+        }
+        rules.checkDiscount(tx, person.role(), open == null ? List.of() : open.discounts(), after, typed);
+    }
+
+    /** {@code now} is null for a new item. */
+    private static boolean owners(Principal person, Open open, Item now, PriceInput next) {
+        return ChargeRules.owners(person.role(), now == null ? null : open.price(now).input(),
+                now != null && now.ownersDiscount(), next);
     }
 
     /** Whether this call sets another discount than the item has now. {@code now} is null for a new item. */
@@ -586,7 +612,7 @@ public class Orders {
     /** {@code rate} is null while the order is a draft. */
     private Item add(JdbcClient tx, Principal person, UUID jobId, int lineNo, ItemRequest w, Price price, TodayRate rate) {
         Price saved = calculations.save(tx, person.tenantId(), jobId, "ESTIMATE", price, person.membershipId());
-        Item item = Item.fresh(jobId, lineNo, w, saved.id());
+        Item item = Item.fresh(jobId, lineNo, w, saved.id(), owners(person, null, null, w.price()));
         UUID id = store.add(tx, person.tenantId(), rate == null ? item : item.locked(rate.rate(), rate.id(), clock.instant()));
         store.addVersion(tx, person.tenantId(), id, saved.id(), w.reason(), person.membershipId());
         auditCharges(tx, person, id, w.usual(), w.price(), w.reason());

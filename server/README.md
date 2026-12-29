@@ -159,6 +159,7 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 | `BookingTest` | No booking without today's rate (AC-02); each carat's rate is locked (AC-03, AC-04); a changed total is shown first; 20 bookings at once leave no gap in the numbers |
 | `ChangeTest`, `CancelTest`, `StepsTest`, `ProgressTest` | Changes keep the locked rate and every earlier estimate; the steps of items and orders |
 | `GoldsmithTest` | A goldsmith sees only the work they have now, and never a price, a reason or the customer (AC-13) |
+| `DiscountTest` | Discounts that staff gave stay within their limit, also when a weight or rate changes; those of the owner never block staff |
 | `CompleteTest`, `RepriceTest` | Final price from the real weight at the locked rate, 1,23,534.00 (AC-05); only the owner changes a locked rate |
 | `OrderListTest` | Filters, overdue from midnight in India, pages while orders are added |
 | `TogetherTest`, `WholeOrderTest` | Two people on one order at the same moment; every save sent twice is done once (AC-14); booked orders can be finished after the plan ends (AC-15) |
