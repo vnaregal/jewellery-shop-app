@@ -1545,6 +1545,66 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /payments/{id}/refund:
+    post:
+      operationId: refundPayment
+      summary: Give money back
+      description: Not more than the shop owes the customer. It is taken from this payment first and then from the newest others, with one entry for each.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefundNew" }
+            example: {"amount":"5000","method":"UPI","reason":"Paid too much"}
+      responses:
+        "201":
+          description: The entries and what is left to pay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentsCorrected" }
+              example: {"payments":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","jobNumber":"ORD-1001","customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","number":"RFD/26-27/0001","kind":"REFUND","method":"UPI","amount":"5000.00","direction":-1,"reference":null,"originalId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","reason":"Paid too much","reversed":false,"businessDate":"2026-12-29","by":"Ramesh","at":"2026-12-29T05:12:05Z"}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"118862.00","due":"0.00"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /payments/{id}/reverse:
+    post:
+      operationId: reversePayment
+      summary: Cancel a payment or refund that was entered wrongly
+      description: In full and only once. Also used when old gold itself is given back.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Reason" }
+            example: {"reason":"Entered twice"}
+      responses:
+        "201":
+          description: The entry and what is left to pay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentsCorrected" }
+              example: {"payments":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","jobNumber":"ORD-1001","customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","number":"RFD/26-27/0001","kind":"REVERSAL","method":"UPI","amount":"5000.00","direction":-1,"reference":null,"originalId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","reason":"Entered twice","reversed":false,"businessDate":"2026-12-29","by":"Ramesh","at":"2026-12-29T05:12:05Z"}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"0.00","due":"118862.00"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -1602,6 +1662,10 @@ components:
               value: {"code":"BILL_NEEDED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             BALANCE_DUE:
               value: {"code":"BALANCE_DUE","status":409,"params":{"due":"55534.00"},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            ALREADY_REVERSED:
+              value: {"code":"ALREADY_REVERSED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            HAS_REFUND:
+              value: {"code":"HAS_REFUND","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             HSN_MISSING:
               value: {"code":"HSN_MISSING","status":409,"params":{"categories":["Chain"]},"fields":{},"requestId":"4f1c9a7be02d5836"}
             STEP_NOT_ALLOWED:
@@ -1624,6 +1688,8 @@ components:
               value: {"code":"DISCOUNT_TOO_HIGH","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             ADDRESS_NEEDED:
               value: {"code":"ADDRESS_NEEDED","status":422,"params":{"canAcknowledge":true},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            REFUND_TOO_HIGH:
+              value: {"code":"REFUND_TOO_HIGH","status":422,"params":{"most":"5000.00"},"fields":{},"requestId":"4f1c9a7be02d5836"}
             MORE_THAN_DUE:
               value: {"code":"MORE_THAN_DUE","status":422,"params":{"due":"98862.00","canAcknowledge":true},"fields":{},"requestId":"4f1c9a7be02d5836"}
             CASH_LIMIT:
@@ -1747,6 +1813,9 @@ components:
             - BILL_ACTIVE
             - BILL_NEEDED
             - BALANCE_DUE
+            - ALREADY_REVERSED
+            - HAS_REFUND
+            - REFUND_TOO_HIGH
             - HSN_MISSING
             - CANCEL_TIME_OVER
             - ADDRESS_NEEDED
@@ -1774,6 +1843,7 @@ components:
             owners: { type: array, items: { $ref: "#/components/schemas/Match" } }
             canAcknowledge: { type: boolean, description: The person may go on by sending this code in `acknowledge`. }
             due: { $ref: "#/components/schemas/SignedMoney" }
+            most: { $ref: "#/components/schemas/Money" }
             lastRate: { $ref: "#/components/schemas/Money" }
             limit: { $ref: "#/components/schemas/Money" }
             carats: { type: array, items: { type: string }, minItems: 1 }
@@ -2995,6 +3065,23 @@ components:
         version: { $ref: "#/components/schemas/Version" }
         recipient: { type: string, minLength: 1, maxLength: 100, description: Who took the ornaments. }
         approveCredit: { type: boolean, default: false, description: Owner only. }
+
+    RefundNew:
+      type: object
+      additionalProperties: false
+      required: [amount, method, reason]
+      properties:
+        amount: { type: string }
+        method: { enum: [CASH, UPI, CARD, BANK] }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+
+    PaymentsCorrected:
+      type: object
+      additionalProperties: false
+      required: [payments, balance]
+      properties:
+        payments: { type: array, minItems: 1, items: { $ref: "#/components/schemas/Payment" } }
+        balance: { $ref: "#/components/schemas/Balance" }
 
     AppInfo:
       type: object

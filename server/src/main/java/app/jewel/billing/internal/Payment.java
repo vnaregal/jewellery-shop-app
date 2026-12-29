@@ -12,6 +12,10 @@ import java.util.UUID;
 public record Payment(UUID id, UUID jobId, String number, String kind, String method, BigDecimal amount, int direction,
         String reference, UUID originalId, String reason, boolean reversed, LocalDate businessDate, UUID by, Instant at) {
 
+    boolean refund() {
+        return kind.equals("REFUND");
+    }
+
     boolean receipt() {
         return kind.equals("RECEIPT");
     }

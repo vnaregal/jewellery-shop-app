@@ -61,6 +61,8 @@ class OtherShopTest extends HttpTest {
         String handedOver = db.sql("select job_id from invoice where id = cast(:i as uuid)").param("i", billed())
                 .query(String.class).single();
         out.put("POST /orders/{id}/deliver", new Try("/orders/" + handedOver + "/deliver", body(2, "recipient", "Asha", "approveCredit", true)));
+        out.put("POST /payments/{id}/refund", new Try("/payments/" + paid() + "/refund", fields("amount", "1", "method", "UPI", "reason", "No")));
+        out.put("POST /payments/{id}/reverse", new Try("/payments/" + paid() + "/reverse", fields("reason", "No")));
         out.put("GET /invoices/{id}", new Try("/invoices/" + billed(), null));
         // After the calls that add items, which need an active type and carat.
         out.put("PATCH /settings/carats/{id}", new Try("/settings/carats/" + first("carat"), body(0, "active", false)));
@@ -106,6 +108,14 @@ class OtherShopTest extends HttpTest {
                 body(1, "expectedTotal", o.path("balance").path("billTotal").asString("")));
         assertThat(r.status()).as(r.body()).isEqualTo(200);
         return r.json();
+    }
+
+    /** A payment of theirs, larger than the order. */
+    private String paid() {
+        Response r = save(API + "/payments", theirs.owner(), UUID.randomUUID(), fields("jobId", path(booked(1)).substring("/orders/".length()),
+                "method", "UPI", "amount", "900000", "acknowledge", List.of("MORE_THAN_DUE")));
+        assertThat(r.status()).as(r.body()).isEqualTo(201);
+        return r.json().path("payment").path("id").asString("");
     }
 
     /** A bill of theirs. */

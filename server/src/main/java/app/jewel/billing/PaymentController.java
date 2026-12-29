@@ -25,6 +25,7 @@ import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -78,5 +79,23 @@ class PaymentController {
         Fields f = Fields.of(body);
         return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
                 "POST /payments", body, 201, () -> payments.taken(tx, payments.receive(tx, person, f))));
+    }
+
+    @RequiresRole(Role.OWNER)
+    @PostMapping("/{id}/refund")
+    ResponseEntity<String> refund(@PathVariable UUID id, @RequestHeader(name = RequestKey.HEADER, required = false) String key,
+            @RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
+        Fields f = Fields.of(body);
+        return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
+                "POST /payments/" + id + "/refund", body, 201, () -> payments.refund(tx, person, id, f)));
+    }
+
+    @RequiresRole(Role.OWNER)
+    @PostMapping("/{id}/reverse")
+    ResponseEntity<String> reverse(@PathVariable UUID id, @RequestHeader(name = RequestKey.HEADER, required = false) String key,
+            @RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
+        Fields f = Fields.of(body);
+        return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
+                "POST /payments/" + id + "/reverse", body, 201, () -> payments.reverse(tx, person, id, f)));
     }
 }

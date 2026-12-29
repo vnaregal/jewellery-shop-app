@@ -17,6 +17,7 @@ import app.jewel.signin.Principal;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
@@ -78,6 +79,96 @@ public class Payments {
         after.put("panGiven", pan == null ? null : true);
         audit.record(tx, person.tenantId(), person.membershipId(), "PAYMENT_TAKEN", "payment", saved.id(), null, after, null);
         return saved;
+    }
+
+    /** What came in and was not given back. */
+    BigDecimal net(JdbcClient tx, UUID jobId) {
+        return jobs.balance(tx, jobId).netPayments();
+    }
+
+    /** Gives back what is owed to the customer, beginning with this payment. */
+    public PaymentView.Corrected refund(JdbcClient tx, Principal person, UUID id, Fields f) {
+        BigDecimal amount = amount(f, "amount");
+        Money method = f.choice("method", null, Money.class);
+        String reason = neededReason(f);
+        Job job = lockJobOf(tx, id);
+        Payment chosen = store.find(tx, id).orElseThrow();
+        if (!chosen.receipt() || chosen.reversed()) {
+            throw MoneyRules.stepNotAllowed();
+        }
+        BigDecimal owed = jobs.balance(tx, job.id()).due().negate();
+        if (amount.compareTo(owed) > 0 || amount.compareTo(net(tx, job.id())) > 0) {
+            throw new ApiException(422, "REFUND_TOO_HIGH", Map.of("most", owed.min(net(tx, job.id())).max(BigDecimal.ZERO).setScale(2)));
+        }
+        return corrected(tx, job, refund(tx, person, job, id, amount, method.name(), reason));
+    }
+
+    /**
+     * One entry for each payment that money is taken from: first the one with {@code firstId}, when there is one, and then
+     * the newest first. There must be enough. The job is locked.
+     */
+    List<Payment> refund(JdbcClient tx, Principal person, Job job, UUID firstId, BigDecimal amount, String method, String reason) {
+        List<Payment> all = store.ofJob(tx, job.id());
+        Map<UUID, BigDecimal> left = new HashMap<>();
+        all.stream().filter(p -> p.receipt() && !p.reversed()).forEach(p -> left.put(p.id(), p.amount()));
+        all.stream().filter(p -> p.refund() && !p.reversed())
+                .forEach(p -> left.computeIfPresent(p.originalId(), (k, v) -> v.subtract(p.amount())));
+        List<UUID> order = new ArrayList<>(all.stream().map(Payment::id).filter(left::containsKey).toList());
+        if (firstId != null) {
+            order.remove(firstId);
+            order.addFirst(firstId);
+        }
+        LocalDate today = days.today(tx, person.tenantId());
+        List<Payment> out = new ArrayList<>();
+        BigDecimal open = amount;
+        for (UUID from : order) {
+            BigDecimal part = open.min(left.get(from));
+            if (part.signum() > 0) {
+                out.add(correct(tx, person, job, "REFUND", from, method, part, -1, reason, today));
+                open = open.subtract(part);
+            }
+        }
+        if (open.signum() != 0) {
+            throw new IllegalStateException("Refund without enough payments");
+        }
+        return out;
+    }
+
+    /** Cancels one entry in full. After an order was cancelled only a refund can be, so that the customer never owes anything. */
+    public PaymentView.Corrected reverse(JdbcClient tx, Principal person, UUID id, Fields f) {
+        String reason = neededReason(f);
+        Job job = lockJobOf(tx, id);
+        Payment wrong = store.find(tx, id).orElseThrow();
+        if (wrong.reversed()) {
+            throw new ApiException(409, "ALREADY_REVERSED");
+        }
+        if (!wrong.refund() && (!wrong.receipt() || job.status().equals("CANCELLED"))) {
+            throw MoneyRules.stepNotAllowed();
+        }
+        if (store.ofJob(tx, job.id()).stream().anyMatch(p -> p.refund() && !p.reversed() && id.equals(p.originalId()))) {
+            throw new ApiException(409, "HAS_REFUND");
+        }
+        return corrected(tx, job, List.of(correct(tx, person, job, "REVERSAL", id, wrong.method(), wrong.amount(),
+                -wrong.direction(), reason, days.today(tx, person.tenantId()))));
+    }
+
+    /** The payment is read again after this: it may have been corrected while this call waited. */
+    private Job lockJobOf(JdbcClient tx, UUID paymentId) {
+        return jobs.lock(tx, store.find(tx, paymentId).orElseThrow(ApiException::notFound).jobId());
+    }
+
+    private Payment correct(JdbcClient tx, Principal person, Job job, String kind, UUID originalId, String method,
+            BigDecimal amount, int direction, String reason, LocalDate today) {
+        Payment saved = add(tx, person, job, DocType.REFUND, new Entry(job.id(), null, kind, method, amount, direction, null,
+                originalId, reason, today, null, person.membershipId(), person.membershipId(), clock.instant()));
+        audit.record(tx, person.tenantId(), person.membershipId(), kind.equals("REFUND") ? "REFUNDED" : "PAYMENT_REVERSED",
+                "payment", saved.id(), null, Map.of("number", saved.number(), "method", method, "amount", amount,
+                        "originalId", originalId), reason);
+        return saved;
+    }
+
+    private PaymentView.Corrected corrected(JdbcClient tx, Job job, List<Payment> made) {
+        return new PaymentView.Corrected(views(tx, made), jobs.balance(tx, job.id()));
     }
 
     static String neededReason(Fields f) {

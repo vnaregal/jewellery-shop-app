@@ -69,6 +69,21 @@ abstract class BillingTest extends OrderTest {
         return read(order);
     }
 
+    /** By the owner, for the payment in this answer. */
+    protected Response refund(JsonNode payment, String amount, String method) {
+        return saveNew(PAYMENTS + "/" + idOf(payment) + "/refund", shop.owner(),
+                fields("amount", amount, "method", method, "reason", "Paid too much"));
+    }
+
+    protected Response reverse(JsonNode payment) {
+        return saveNew(PAYMENTS + "/" + idOf(payment) + "/reverse", shop.owner(), fields("reason", "Entered twice"));
+    }
+
+    /** Of a payment, of old gold, or of the first entry of a refund or reversal. */
+    protected static String idOf(JsonNode p) {
+        return p.has("payment") ? text(p, "payment", "id") : p.has("paymentId") ? text(p, "paymentId") : text(p, "payments", "0", "id");
+    }
+
     protected Response cancelBill(JsonNode bill) {
         return cancelBill(UUID.fromString(text(bill, "id")));
     }
