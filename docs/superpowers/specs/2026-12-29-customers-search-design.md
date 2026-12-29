@@ -19,7 +19,7 @@ review are fixed as well.
 
 **Out**
 - Undoing a merge or hiding. Merging more than two records at once.
-- Part 5: photos, PDFs. Part 7: repairs, ready-made sales and credit notes in the history and the search.
+- Part 5: photos, PDFs. Saved PDFs of a hidden customer's bills must then be erased by the same rule. Part 7: repairs, ready-made sales and credit notes in the history and the search.
 
 ## 3. Decisions
 
@@ -178,7 +178,7 @@ O owner, S staff. **K** needs an `Idempotency-Key`. Goldsmiths can use none of t
 - Indexes for the last part of bill and payment numbers, and for records merged into a customer.
 
 - An issued bill stays frozen, and the server's own account still may not change a bill's text, a payment or a handover.
-  The erasing is one database function that belongs to the owner role. It takes a shop and a date, and itself checks that
+  The erasing is one database function that belongs to the owner role. It works only for the shop of the call, takes a date, and itself checks that
   the customer is hidden and the records are older than 7 years. It can change nothing else.
 
 No new table. The only new permission is to call that function. That a merged record always points to one still in use is kept by the code, under
