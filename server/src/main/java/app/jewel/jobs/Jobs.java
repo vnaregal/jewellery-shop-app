@@ -1,0 +1,78 @@
+package app.jewel.jobs;
+
+import app.jewel.jobs.internal.JobStore;
+import app.jewel.shared.error.ApiException;
+import app.jewel.shared.time.ShopDay;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * The job row behind an order, repair or sale. A call that changes the work first calls {@link #lock}, so each job has
+ * one writer at a time (LLD 5.1). Call everything inside the shop's own transaction.
+ */
+@Component
+public class Jobs {
+
+    /** {@code itemId} is null for a step of the whole job. A note without a step has the same status twice. */
+    public record Step(UUID id, UUID itemId, String oldStatus, String newStatus, String note, UUID by, Instant at) {
+        @Override
+        public String toString() {
+            return "Step[" + id + "]";
+        }
+    }
+
+    public record Balance(boolean estimated, BigDecimal billTotal, BigDecimal netPayments, BigDecimal due) {
+    }
+
+    private final JobStore store;
+    private final ShopDay days;
+    private final Clock clock;
+
+    Jobs(JobStore store, ShopDay days, Clock clock) {
+        this.store = store;
+        this.days = days;
+        this.clock = clock;
+    }
+
+    public Job create(JdbcClient tx, UUID tenantId, String type, UUID customerId, String status, UUID memberId) {
+        UUID id = store.add(tx, tenantId, type, customerId, status, days.today(tx, tenantId), memberId, clock.instant());
+        return store.find(tx, type, id, false).orElseThrow();
+    }
+
+    public Optional<Job> find(JdbcClient tx, String type, UUID id) {
+        return store.find(tx, type, id, false);
+    }
+
+    /** Waits until nobody else changes this job. */
+    public Job lock(JdbcClient tx, String type, UUID id) {
+        return store.find(tx, type, id, true).orElseThrow(ApiException::notFound);
+    }
+
+    public Job save(JdbcClient tx, Job job) {
+        if (!store.change(tx, job)) {
+            throw ApiException.versionChanged();
+        }
+        return new Job(job.id(), job.number(), job.customerId(), job.status(), job.estimateTotal(), job.businessDate(),
+                job.bookedAt(), job.closedAt(), job.statusReason(), job.createdBy(), job.createdAt(), job.version() + 1);
+    }
+
+    public void step(JdbcClient tx, UUID tenantId, UUID jobId, UUID itemId, String oldStatus, String newStatus,
+            String note, UUID memberId) {
+        store.addStep(tx, tenantId, jobId, itemId, oldStatus, newStatus, note, memberId, clock.instant());
+    }
+
+    /** Oldest first. */
+    public List<Step> steps(JdbcClient tx, UUID jobId) {
+        return store.steps(tx, jobId);
+    }
+
+    public Balance balance(JdbcClient tx, UUID jobId) {
+        return store.balance(tx, jobId);
+    }
+}
