@@ -13,6 +13,7 @@ review are fixed as well.
 
 **In**
 - Merging a duplicate customer into another one. Hiding a customer's personal details.
+- Erasing what is left of a hidden customer once the records are old enough. The number of years is a setting.
 - A customer's orders with what is owed. One search for customers and document numbers.
 - Fixes: the amount in a credit approval, the PAN typed for a bill, changes after handover, the speed of order lists.
 
@@ -42,7 +43,9 @@ New in this spec. **Please check these:**
 | Hiding: "money owed" | ₹1 or more, either way. An order handed over without an active bill also stops it | Less than ₹1 counts as settled, as at handover. The next bill needs the customer's details |
 | Hiding: estimates | An estimate that was never booked stops it too. Staff cancel it first | Otherwise it could be booked for "Hidden customer" |
 | After hiding | No bill of this customer can be cancelled: `CUSTOMER_HIDDEN`. Payments can still be corrected | A new bill could not show who bought |
-| Name of the person who collected the order | Stays with the order | It proves the handover, like the bill. **CA or lawyer to confirm** |
+| Bills, payer PANs and the name of the person who collected | Kept for a set number of years after the customer was hidden, then erased as well. See section 6 | The shop needs them for tax first. The number of years is a setting, as asked |
+| Where the years are set | One server setting for all shops, not a choice of each owner | The same law applies to every shop, and a wrong value would destroy records |
+| Shortest time allowed | 7 years. The default is 8 | GST law asks for 72 months from the due date of the yearly return, which is almost 7 years after the financial year. **CA to confirm** |
 | Merged and hidden records | Cannot be changed or get new orders | The kept record is the only one in use |
 
 ## 4. Structure
@@ -52,7 +55,7 @@ New in this spec. **Please check these:**
 | `directory` (new) | no table | The calls for merging, hiding, a customer's orders, and search | `customers`, `jobs`, `billing`, `audit`, `signin`, `shared` |
 | `customers` | as before | Fills and closes a merged record, erases a hidden one, finds by name or number | as before |
 | `jobs` | as before | Moves jobs to another customer, gives the balances of several jobs at once, finds by number | as before |
-| `billing` | as before | Finds bills and receipts by number. Says which jobs need a bill | as before |
+| `billing` | as before | Finds bills and receipts by number. Says which jobs need a bill. Erases old details of hidden customers once a day | as before |
 
 `customers` cannot do this itself: `billing` uses `customers`, so the reverse would form a circle.
 
@@ -86,9 +89,22 @@ merged or hidden at that moment.
 - The name becomes "Hidden customer". Mobile, addresses, state, email, PAN, GST number and consent are erased, also in all
   records merged into this one. `hidden_at` is set.
 - The locks are the same as for merging.
-- Bills keep their copy of the customer, payments their payer's PAN, and handovers the recipient. The reason is audited,
-  never the erased details.
+- Bills keep their copy of the customer, payments their payer's PAN, and handovers the recipient, until the records are old
+  enough. The reason is audited, never the erased details.
 - Saved answers of repeated requests may hold the name for up to 7 days, until they are deleted as today.
+
+**When the records are old enough**
+
+- The setting `jewel.records.keep-years` is a whole number from 7 to 30, by default 8. The server does not start with any other
+  value.
+- The time runs from the end of the financial year (31 March) of the newest bill, payment or handover of the order. With 8
+  years, an order last touched in 2026-27 is due on 1 April 2035.
+- Once a day the server looks for orders of **hidden** customers that are due, and erases there: in the bill's copy the name
+  ("Hidden customer"), addresses, state, mobile, GST number and PAN; the payer's PAN; and the recipient ("Hidden").
+- Numbers, dates, items, tax and totals stay, so the accounts and the number series remain complete.
+- Customers who are not hidden are never touched, however old their records are.
+- A longer time counts from the next day on. What is erased cannot come back.
+- Each order is audited once, without the erased details.
 
 ## 7. The customer page
 
@@ -152,7 +168,7 @@ O owner, S staff. **K** needs an `Idempotency-Key`. Goldsmiths can use none of t
 
 ## 11. Audit and privacy
 
-- Audited: merging, with both IDs and how many orders moved, and hiding, with the reason. Never a name, number or address.
+- Audited: merging, with both IDs and how many orders moved, hiding, with the reason, and erasing old records. Never a name, number or address.
 - The typed search text is never logged, since it can be a name or a mobile number.
 
 ## 12. Database changes
@@ -161,7 +177,11 @@ O owner, S staff. **K** needs an `Idempotency-Key`. Goldsmiths can use none of t
 - Checks: a customer is not merged into itself, and a hidden customer has no personal details left.
 - Indexes for the last part of bill and payment numbers, and for records merged into a customer.
 
-No new table and no wider permissions. That a merged record always points to one still in use is kept by the code, under
+- An issued bill stays frozen, and the server's own account still may not change a bill's text, a payment or a handover.
+  The erasing is one database function that belongs to the owner role. It takes a shop and a date, and itself checks that
+  the customer is hidden and the records are older than 7 years. It can change nothing else.
+
+No new table. The only new permission is to call that function. That a merged record always points to one still in use is kept by the code, under
 the locks of section 5, and tested.
 
 ## 13. Tests
@@ -177,6 +197,9 @@ Over HTTP against the real server and PostgreSQL 18, with a clock the test contr
 | Two people at once: merge and new order, merge and payment, merge both ways, merge and hide, hide and new order | One is told, no order is left with a closed record, no deadlock |
 | Hide with an estimate, open work, ₹0.99 and ₹1 owed either way, a missing bill, and with nothing open | JOBS_OPEN, FR-CUS-04 |
 | The whole database is searched for the hidden name, number, address, email, PAN and GST number | Only the places named in section 6 hold them |
+| Records one day before and on the day they are due; a newer payment on an old order; not hidden; another shop; a second run | Only the due order of a hidden customer is erased, and only the details in section 6 |
+| The function called with a date that is too new; a direct change of a bill, payment or handover | Refused, section 12 |
+| Server start with 6, 31 and no value | Section 6 |
 | Cancel a bill and reverse a payment after hiding | CUSTOMER_HIDDEN, section 3 |
 | Customer page with estimate, booked, handed over on credit, overpaid and cancelled orders; pages | Section 7 |
 | Every row of the search table; two years; a changed prefix; `%`, `_`, `/` and Kannada text | Section 8 |
@@ -187,8 +210,8 @@ Over HTTP against the real server and PostgreSQL 18, with a clock the test contr
 ## 14. Risks
 
 - **Merging the wrong records cannot be undone.** The app shows both records with their orders before the owner confirms.
-- **For the CA or a lawyer:** how long bills and payment records must keep personal details, and whether the recipient's name
-  may stay.
+- **For the CA or a lawyer:** the number of years, and whether the 7-year minimum is right. A longer time is only a setting.
+- **Backups** still hold erased details until they expire. Part 8 sets how long backups are kept.
 - Typed texts, such as an item's description or a reason, can name a person. Hiding cannot find them. The app will remind
   people not to write names there.
 
