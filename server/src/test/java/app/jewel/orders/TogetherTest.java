@@ -2,55 +2,13 @@ package app.jewel.orders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import app.jewel.testsupport.TestDb;
-import java.sql.Connection;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 /** Two people work on one order at the same moment. */
 class TogetherTest extends OrderTest {
-
-    /** Holds the order until both calls wait for it, so that they really meet. */
-    private List<Response> together(JsonNode order, Callable<Response> one, Callable<Response> two) throws Exception {
-        List<Response> out = new ArrayList<>();
-        try (Connection c = TestDb.get().owner().getConnection(); ExecutorService pool = Executors.newFixedThreadPool(2)) {
-            c.setAutoCommit(false);
-            try (var s = c.createStatement()) {
-                s.execute("select 1 from job where id = '" + text(order, "id") + "' for update");
-            }
-            List<Future<Response>> calls;
-            try {
-                calls = List.of(pool.submit(one), pool.submit(two));
-                waitForTwo();
-            } finally {
-                c.rollback();
-                c.setAutoCommit(true);
-            }
-            for (Future<Response> call : calls) {
-                out.add(call.get(30, TimeUnit.SECONDS));
-            }
-        }
-        return out;
-    }
-
-    private void waitForTwo() throws InterruptedException {
-        for (int i = 0; i < 500; i++) {
-            if (db.sql("select count(distinct l.pid) from pg_locks l join pg_stat_activity a on a.pid = l.pid "
-                    + "where not l.granted and a.datname = current_database()").query(Integer.class).single() == 2) {
-                return;
-            }
-            Thread.sleep(20);
-        }
-        throw new AssertionError("The two calls did not both wait");
-    }
 
     private JsonNode checked(JsonNode order, int item) {
         done(change(order, item, "/progress", staff.token(), "newStatus", "IN_PROGRESS"), 200);

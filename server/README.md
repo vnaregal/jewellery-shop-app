@@ -1,10 +1,10 @@
 # Jewellery Shop server
 
 What works now: signing in, creating shops with their plans, a shop's settings, carats, ornament types, GST rates and
-users, daily gold rates, customers, and custom orders from the estimate to the finished ornament, with the goldsmiths'
-own list. Payments and bills are next. The calls are described in `api/openapi.yaml`.
+users, daily gold rates, customers, custom orders from the estimate to the handover with the goldsmiths' own list,
+payments, old gold, bills and refunds. The calls are described in `api/openapi.yaml`.
 Specs, in `docs/superpowers/specs/`: `2026-12-27-server-foundation-design.md`, `2026-12-27-sign-in-design.md`,
-`2026-12-27-shop-setup-design.md` and `2026-12-29-orders-design.md`.
+`2026-12-27-shop-setup-design.md`, `2026-12-29-orders-design.md` and `2026-12-29-billing-design.md`.
 
 ## Run it on your computer
 
@@ -75,6 +75,20 @@ curl -s -H "$O" -H "$J" -H "$(K)" $I/complete -d '{"version":3,"grossWeight":"10
 curl -s -H "$O" "$B/orders?status=READY"
 ```
 
+Take money and old gold for it, bill it, and hand it over. An advance and old gold can also come earlier, from the booking on:
+
+```
+curl -s -H "$O" -H "$J" -H "$(K)" $B/payments -d '{"jobId":"<order id>","method":"CASH","amount":"20000"}'
+curl -s -H "$O" -H "$J" -H "$(K)" $B/old-gold -d '{"jobId":"<order id>","caratId":"<caratId>","description":"Old bangle",
+  "grossWeight":"5.200","deductionWeight":"0.200","lossPercent":"4"}'
+curl -s -H "$O" $B/orders/<order id>       # gives the version and balance.billTotal
+curl -s -H "$O" -H "$J" -H "$(K)" $B/invoices -d '{"jobId":"<order id>","expectedTotal":"<billTotal>"}'
+#   gives the bill's number and balance.due; without a GST number the shop's bills are plain invoices without GST
+curl -s -H "$O" -H "$J" -H "$(K)" $B/payments -d '{"jobId":"<order id>","method":"UPI","amount":"<due>"}'
+curl -s -H "$O" -H "$J" -H "$(K)" $B/orders/<order id>/deliver -d '{"version":<version>,"recipient":"Kavitha"}'
+#   DELIVERED
+```
+
 ## Settings
 
 Set these as environment variables (`SPRING_DATASOURCE_URL`) or any other way Spring Boot reads settings.
@@ -141,7 +155,7 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 | `BillRulesTest` | One active bill per job, issued bills frozen, repair weight reason, unique numbers |
 | `BalanceViewTest` | SRS 5.3 return example ends at 0.00; final bill balance 55,534.00; retained advance counts |
 | `TenantTxTest` | The shop setting lasts one transaction only, even on a reused connection; nesting is refused |
-| `NumberingTest` | 40 bills at the same moment, 10 failing: numbers 1 to 30, no gap or repeat (AC-12); new year restarts at 1; orders, repairs and sales start at 1001 and never restart |
+| `NumberingTest` | 40 bills at the same moment, 10 failing: numbers 1 to 30, no gap or repeat (AC-12), first come, first served; new year restarts at 1; orders, repairs and sales start at 1001 and never restart |
 | `RequestKeysTest` | A repeated key returns the first answer; other details give `KEY_REUSED`; a concurrent repeat waits; a key with no stored answer is refused, never re-run (AC-14 base) |
 | `FirstSignInTest`, `PinTest` | First sign-in with OTP, then the PIN alone (AC-24); 5 wrong PINs lock the phone, also when 20 arrive at once (AC-25); a PIN works only on its own phone (AC-28) |
 | `OtpRequestTest`, `OtpVerifyTest` | The answer does not show who is registered (AC-26); every limit of LLD 4.5; OTP wrong, used, too old or out of tries (AC-25) |
@@ -163,6 +177,13 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 | `CompleteTest`, `RepriceTest` | Final price from the real weight at the locked rate, 1,23,534.00 (AC-05); only the owner changes a locked rate |
 | `OrderListTest` | Filters, overdue from midnight in India, pages while orders are added |
 | `TogetherTest`, `WholeOrderTest` | Two people on one order at the same moment; every save sent twice is done once (AC-14); booked orders can be finished after the plan ends (AC-15) |
+| `PaymentTest`, `CashLimitTest`, `PanTest` | Receipts, more than is due, the cash limit for a customer's day and for one order, and the PAN limit |
+| `OldGoldTest` | Old gold of the SRS example, 48,000.00; it counts as a payment |
+| `BillTest`, `BillNumberTest` | Final bill of SRS 5.2 with GST, HSN and the amount in words; later changes of the shop do not reach it (AC-05, AC-16 to AC-18); 40 bills at once without gap or repeat; a new year starts at midnight in India |
+| `ActiveBillTest`, `CancelBillTest` | Nothing on a billed order changes; the owner cancels a wrong bill in time and it is billed again (AC-11) |
+| `HandoverTest`, `AfterHandoverTest` | Only billed and paid, or on credit that the owner allows; a wrong bill found afterwards |
+| `RefundTest`, `ReversalTest`, `CancelWithMoneyTest` | Never more back than is owed; each entry is reversed once; money of a cancelled order is given back or kept |
+| `BillingTogetherTest`, `WholeSaleTest`, `BillingPrivacyTest` | Money, bill and handover by two people at the same moment, every save sent twice, after the plan ended, and with nothing personal in the log |
 | `StartupTest`, `DevSecretsCheckTest` | The server refuses to start unsafely |
 | `SetupAccountsTest`, `CleaningTest` | First administrator, review account, deletion of old rows |
 | `ArchitectureTest` | Module boundaries (Spring Modulith), SQL names only its own module's tables, pricing has no database dependency |
@@ -172,9 +193,11 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 - Row level security is enabled, not forced, so the owner role (migrations, test fixtures) is not bound by it.
   The server's role owns no table and is always bound.
 - `session` carries `tenant_id` so its shop link is a normal composite link.
+- Document numbers queue for an advisory lock before the counter row. Waiting for the row alone has no order, and under
+  load a bill could wait until many later ones had passed it.
 - No default privileges: a table added later is closed until its migration grants it.
 
 ## Not built yet
 
-The SMS provider, bills and payments, PDF documents and the Kannada check, the Flutter app, sales,
-repairs, reports, hosting and launch tests. Each is its own sub-project (spec section 1).
+The SMS provider, merging customers, photos, PDF documents and the Kannada check, the Flutter app, sales,
+repairs, credit notes, reports, hosting and launch tests. Each is its own sub-project (spec section 1).
