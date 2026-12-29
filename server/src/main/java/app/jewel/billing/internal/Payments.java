@@ -86,12 +86,17 @@ public class Payments {
         return jobs.balance(tx, jobId).netPayments();
     }
 
-    /** The owner decides how much goes back (FR-ORD-15). What is refunded is taken from the newest payments first. */
+    /**
+     * The owner decides how much goes back (FR-ORD-15). What is refunded is taken from the newest payments
+     * first. With nothing received both amounts may be left out, but other amounts are refused: that screen is old.
+     */
     public BigDecimal settleCancelled(JdbcClient tx, Principal person, Job job, Fields f, String reason) {
-        BigDecimal back = f.decimal("refundAmount", null, 12, 2, Need.REQUIRED);
-        BigDecimal kept = f.decimal("keepAmount", null, 12, 2, Need.REQUIRED);
+        BigDecimal received = net(tx, job.id());
+        Need need = received.signum() == 0 ? Need.OPTIONAL : Need.REQUIRED;
+        BigDecimal back = f.decimal("refundAmount", null, 12, 2, need);
+        BigDecimal kept = f.decimal("keepAmount", null, 12, 2, need);
         Money method = back == null || back.signum() == 0 ? null : f.choice("refundMethod", null, Money.class);
-        if (back != null && kept != null && back.add(kept).compareTo(net(tx, job.id())) != 0) {
+        if (orNothing(back).add(orNothing(kept)).compareTo(received) != 0) {
             f.invalid("refundAmount");
             f.invalid("keepAmount");
         }
@@ -99,7 +104,11 @@ public class Payments {
         if (method != null) {
             refund(tx, person, job, null, back, method.name(), reason);
         }
-        return kept;
+        return orNothing(kept);
+    }
+
+    private static BigDecimal orNothing(BigDecimal amount) {
+        return amount == null ? new BigDecimal("0.00") : amount;
     }
 
     /** Gives back what is owed to the customer, beginning with this payment. */

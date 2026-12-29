@@ -13,6 +13,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class SettingsStore {
 
+    public void hold(JdbcClient tx) {
+        tx.sql("select 1 from shop_settings for share").query().listOfRows();
+    }
+
     public Optional<Settings> read(JdbcClient tx) {
         return tx.sql("select * from shop_settings").query(SettingsStore::row).optional();
     }

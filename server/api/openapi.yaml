@@ -2607,7 +2607,7 @@ components:
       type: object
       additionalProperties: false
       required: [version, reason]
-      description: "Once money was received, only the owner can cancel, and `refundAmount` and `keepAmount` must make up all of it."
+      description: "Once money was received, only the owner can cancel, and `refundAmount` and `keepAmount` must make up all of it. With nothing received they may be left out; other amounts are refused."
       properties:
         version: { $ref: "#/components/schemas/Version" }
         reason: { type: string, minLength: 1, maxLength: 500 }

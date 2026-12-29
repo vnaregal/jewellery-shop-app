@@ -34,6 +34,14 @@ public class ShopSettings {
         this.store = store;
     }
 
+    /**
+     * Keeps the settings as they are until the end of this transaction. Without it, a GST number removed while a bill is
+     * made could reach the title of the bill and not its tax.
+     */
+    public void hold(JdbcClient tx) {
+        store.hold(tx);
+    }
+
     public BillShop forBill(JdbcClient tx) {
         Settings s = store.read(tx).orElseThrow(ApiException::notFound);
         return new BillShop(s.legalName(), s.address(), s.stateCode(), s.phone(), s.email(), s.gstin(), s.pan(), s.upiId(),

@@ -94,6 +94,7 @@ public class Invoices {
         if (source == null) {
             throw new ApiException(409, "NOT_READY");
         }
+        settings.hold(tx);
         LocalDate today = days.today(tx, person.tenantId());
         List<BillItem> items = source.items(tx, person, job, today);
         InvoiceTotals totals = Pricing.invoiceTotals(items.stream().map(i -> i.price().result()).toList());

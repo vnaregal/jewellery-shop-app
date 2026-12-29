@@ -98,6 +98,19 @@ class CancelWithMoneyTest extends BillingTest {
         ends(cancel(staff.token()), "0.00");
     }
 
+    /** The owner's screen still showed the money. Never a silent yes: they might hand over cash that no entry shows. */
+    @Test
+    void moneyGoneMeanwhile() {
+        done(reverse(bangle), 201);
+        done(reverse(cash), 201);
+        for (Object[] old : new Object[][] {{"refundAmount", "20000", "keepAmount", "0", "refundMethod", "CASH"},
+                {"refundAmount", "0", "keepAmount", "20000"}, {"refundAmount", "20000"}, {"keepAmount", "20000"}}) {
+            refused(cancel(shop.owner(), old), 400, "FIELD_INVALID");
+        }
+        assertThat(text(read(order), "status")).isEqualTo("BOOKED");
+        ends(cancel(shop.owner(), "refundAmount", "0", "keepAmount", "0"), "0.00");
+    }
+
     /** A wrong refund can still be put right, but no receipt can be taken away: the customer would seem to owe money. */
     @Test
     void correctedAfterwards() {

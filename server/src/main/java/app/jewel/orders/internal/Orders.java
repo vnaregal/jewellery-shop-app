@@ -329,13 +329,10 @@ public class Orders {
         requireStatus(open.job, DRAFT, BOOKED, IN_PROGRESS, READY);
         bills.requireNone(tx, orderId);
         BigDecimal received = money.net(tx, orderId);
-        BigDecimal kept = new BigDecimal("0.00");
-        if (received.signum() != 0) {
-            if (person.role() != Role.OWNER) {
-                throw new ApiException(403, "OWNER_ONLY");
-            }
-            kept = money.settleCancelled(tx, person, open.job, f, reason);
+        if (received.signum() != 0 && person.role() != Role.OWNER) {
+            throw new ApiException(403, "OWNER_ONLY");
         }
+        BigDecimal kept = money.settleCancelled(tx, person, open.job, f, reason);
         for (Item i : open.active()) {
             change(tx, i, i.cancelledWith(reason));
             jobs.step(tx, person.tenantId(), orderId, i.id(), i.status(), CANCELLED, null, person.membershipId());

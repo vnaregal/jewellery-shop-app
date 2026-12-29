@@ -173,10 +173,15 @@ public abstract class OrderTest extends HttpTest {
         return out;
     }
 
+    /** How many calls wait for a lock now. */
+    protected int waiting() {
+        return db.sql("select count(distinct l.pid) from pg_locks l join pg_stat_activity a on a.pid = l.pid "
+                + "where not l.granted and a.datname = current_database()").query(Integer.class).single();
+    }
+
     private void waitForTwo() throws InterruptedException {
         for (int i = 0; i < 500; i++) {
-            if (db.sql("select count(distinct l.pid) from pg_locks l join pg_stat_activity a on a.pid = l.pid "
-                    + "where not l.granted and a.datname = current_database()").query(Integer.class).single() == 2) {
+            if (waiting() == 2) {
                 return;
             }
             Thread.sleep(20);

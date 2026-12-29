@@ -192,6 +192,41 @@ class BillTest extends BillingTest {
         assertThat(text(billed(second, "119936.00"), "title")).isEqualTo("INVOICE");
     }
 
+    /** The GST number is removed while the bill is being made. Title, number and tax still belong together. */
+    @Test
+    void registrationChangedMeanwhile() throws Exception {
+        settings("gstin = null");
+        JsonNode o = finished();
+        settings("gstin = '29ABCDE1234F1ZW'"); // so the bill gets a new price, and must write the item
+        try (var c = app.jewel.testsupport.TestDb.get().owner().getConnection();
+                var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            c.setAutoCommit(false);
+            java.util.concurrent.Future<Response> bill;
+            try (var s = c.createStatement()) {
+                s.execute("select 1 from order_item where job_id = '" + text(o, "id") + "' for update");
+                bill = pool.submit(() -> bill(o, "123534.00"));
+                until(() -> waiting() == 1);
+                var removed = pool.submit(() -> settings("gstin = null"));
+                until(() -> removed.isDone() || waiting() == 2);
+            } finally {
+                c.rollback();
+                c.setAutoCommit(true);
+            }
+            Response r = bill.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            done(r, 201);
+            assertThat(text(r.json(), "title")).isEqualTo("TAX_INVOICE");
+            assertThat(text(r.json(), "shop", "gstin")).isEqualTo("29ABCDE1234F1ZW");
+            assertThat(text(r.json(), "cgst")).isEqualTo("1799.04");
+        }
+    }
+
+    private static void until(java.util.function.BooleanSupplier ready) throws InterruptedException {
+        for (int i = 0; i < 500 && !ready.getAsBoolean(); i++) {
+            Thread.sleep(10);
+        }
+        assertThat(ready.getAsBoolean()).isTrue();
+    }
+
     /** Everything taken off: the bill is still a bill. */
     @Test
     void nothingToPay() {
