@@ -2,6 +2,7 @@ package app.jewel.billing;
 
 import app.jewel.orders.OrderTest;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import tools.jackson.databind.JsonNode;
 
 /** The shop of {@link OrderTest}, with calls for money. */
@@ -9,7 +10,27 @@ abstract class BillingTest extends OrderTest {
 
     protected static final String PAYMENTS = API + "/payments";
     protected static final String OLD_GOLD = API + "/old-gold";
+    protected static final String INVOICES = API + "/invoices";
     protected static final String PAN = "QWXYZ1234K";
+
+    /** A tax invoice needs the address. */
+    @BeforeEach
+    void whereTheCustomerLives() {
+        db.sql("update customer set address = '1 Temple Street' where id = :c").param("c", customer).update();
+    }
+
+    /** Asked for by staff, with a new key. */
+    protected Response bill(JsonNode order, String total, Object... more) {
+        var body = fields("jobId", text(order, "id"), "expectedTotal", total);
+        body.putAll(fields(more));
+        return saveNew(INVOICES, staff.token(), body);
+    }
+
+    protected JsonNode billed(JsonNode order, String total, Object... more) {
+        Response r = bill(order, total, more);
+        done(r, 201);
+        return r.json();
+    }
 
     /** Taken by staff, with a new key. */
     protected Response pay(JsonNode order, String method, String amount, Object... more) {
@@ -38,7 +59,10 @@ abstract class BillingTest extends OrderTest {
 
     /** The chain of the SRS, booked and finished at 10.900 g: 123534.00. */
     protected JsonNode finished() {
-        JsonNode order = booked();
+        return finish(booked());
+    }
+
+    protected JsonNode finish(JsonNode order) {
         done(change(order, 0, "/progress", staff.token(), "newStatus", "IN_PROGRESS"), 200);
         done(change(read(order), 0, "/progress", staff.token(), "newStatus", "QUALITY_CHECK"), 200);
         done(change(read(order), 0, "/complete", staff.token(), "grossWeight", "10.900"), 200);

@@ -1413,6 +1413,77 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /invoices:
+    get:
+      operationId: listInvoices
+      summary: Bills, newest first
+      parameters:
+        - { name: jobId, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: status, in: query, schema: { enum: [ISSUED, CANCELLED, CREDITED] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, description: The nextCursor of the page before., schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvoicePage" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","jobNumber":"ORD-1001","number":"SLJ/26-27/0001","invoiceDate":"2026-12-29","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","total":"123534.00","status":"ISSUED"}],"nextCursor":null}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      operationId: issueInvoice
+      summary: Issue the bill of a finished order
+      description: Uses the locked gold rate and today's GST rates. When the total is not `expectedTotal`, nothing is saved and TOTAL_CHANGED has the new one.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvoiceNew" }
+            example: {"jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","expectedTotal":"123534.00"}
+      responses:
+        "201":
+          description: The bill
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invoice" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","jobNumber":"ORD-1001","number":"SLJ/26-27/0001","status":"ISSUED","title":"TAX_INVOICE","invoiceDate":"2026-12-29","dueDate":"2026-12-29","shop":{"legalName":"Sri Lakshmi Jewellers","address":"Market Road, Hubballi","stateCode":"29","phone":"0836 5550100","email":null,"gstin":"29ABCDE1234F1ZW","pan":null,"upiId":"slj@upi","billTerms":["No returns after 7 days"]},"customer":{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","address":"1 Temple Street, Hubballi","deliveryAddress":null,"stateCode":"29","mobile":"+919845012345","gstin":null},"placeOfSupply":"29","reverseCharge":false,"lines":[{"lineNo":1,"itemId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","name":"Chain","nameKn":"ಸರ","description":"Rope chain","hsn":"7113","quantity":1,"carat":"22K","fineness":"916.0","huid":"AB12CD","price":{"rate":"10000.00","grossWeight":"10.900","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.400","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.832","metalValue":"104000.00","wastageValue":"8320.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5616.00","minimumUsed":false,"stoneValue":"2000.00","stones":[],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"119936.00","taxGroups":[{"rate":"3.00","taxable":"119936.00","cgst":"1799.04","sgst":"1799.04"}],"cgst":"1799.04","sgst":"1799.04","total":"123534.08"},"discount":"0.00","gstRate":"3.00","taxableValue":"119936.00","cgst":"1799.04","sgst":"1799.04","total":"123534.08"}],"taxableValue":"119936.00","cgst":"1799.04","sgst":"1799.04","roundOff":"-0.08","total":"123534.00","totalInWords":"One lakh twenty three thousand five hundred thirty four only","replacesId":null,"issuedBy":"Suma","issuedAt":"2026-12-29T05:12:05Z","cancelledAt":null,"cancelledBy":null,"cancelReason":null,"payments":[],"balance":{"estimated":false,"billTotal":"123534.00","netPayments":"68000.00","due":"55534.00"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /invoices/{id}:
+    get:
+      operationId: getInvoice
+      summary: One bill
+      description: As it was on its day. Only `payments` and `balance` are those of now.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The bill
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invoice" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","jobNumber":"ORD-1001","number":"SLJ/26-27/0001","status":"ISSUED","title":"TAX_INVOICE","invoiceDate":"2026-12-29","dueDate":"2026-12-29","shop":{"legalName":"Sri Lakshmi Jewellers","address":"Market Road, Hubballi","stateCode":"29","phone":"0836 5550100","email":null,"gstin":"29ABCDE1234F1ZW","pan":null,"upiId":"slj@upi","billTerms":["No returns after 7 days"]},"customer":{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","address":"1 Temple Street, Hubballi","deliveryAddress":null,"stateCode":"29","mobile":"+919845012345","gstin":null},"placeOfSupply":"29","reverseCharge":false,"lines":[{"lineNo":1,"itemId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","name":"Chain","nameKn":"ಸರ","description":"Rope chain","hsn":"7113","quantity":1,"carat":"22K","fineness":"916.0","huid":"AB12CD","price":{"rate":"10000.00","grossWeight":"10.900","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.400","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.832","metalValue":"104000.00","wastageValue":"8320.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5616.00","minimumUsed":false,"stoneValue":"2000.00","stones":[],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"119936.00","taxGroups":[{"rate":"3.00","taxable":"119936.00","cgst":"1799.04","sgst":"1799.04"}],"cgst":"1799.04","sgst":"1799.04","total":"123534.08"},"discount":"0.00","gstRate":"3.00","taxableValue":"119936.00","cgst":"1799.04","sgst":"1799.04","total":"123534.08"}],"taxableValue":"119936.00","cgst":"1799.04","sgst":"1799.04","roundOff":"-0.08","total":"123534.00","totalInWords":"One lakh twenty three thousand five hundred thirty four only","replacesId":null,"issuedBy":"Suma","issuedAt":"2026-12-29T05:12:05Z","cancelledAt":null,"cancelledBy":null,"cancelReason":null,"payments":[],"balance":{"estimated":false,"billTotal":"123534.00","netPayments":"68000.00","due":"55534.00"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -1460,6 +1531,12 @@ components:
               value: {"code":"LAST_ITEM","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             TOTAL_CHANGED:
               value: {"code":"TOTAL_CHANGED","status":409,"params":{"total":"118862.00","items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"}}]},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            NOT_READY:
+              value: {"code":"NOT_READY","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            BILL_ACTIVE:
+              value: {"code":"BILL_ACTIVE","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            HSN_MISSING:
+              value: {"code":"HSN_MISSING","status":409,"params":{"categories":["Chain"]},"fields":{},"requestId":"4f1c9a7be02d5836"}
             STEP_NOT_ALLOWED:
               value: {"code":"STEP_NOT_ALLOWED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             GST_RATES_MISSING:
@@ -1478,6 +1555,8 @@ components:
               value: {"code":"NOTE_NEEDED","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             DISCOUNT_TOO_HIGH:
               value: {"code":"DISCOUNT_TOO_HIGH","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            ADDRESS_NEEDED:
+              value: {"code":"ADDRESS_NEEDED","status":422,"params":{"canAcknowledge":true},"fields":{},"requestId":"4f1c9a7be02d5836"}
             MORE_THAN_DUE:
               value: {"code":"MORE_THAN_DUE","status":422,"params":{"due":"98862.00","canAcknowledge":true},"fields":{},"requestId":"4f1c9a7be02d5836"}
             CASH_LIMIT:
@@ -1597,6 +1676,10 @@ components:
             - TOTAL_CHANGED
             - LAST_ITEM
             - STEP_NOT_ALLOWED
+            - NOT_READY
+            - BILL_ACTIVE
+            - HSN_MISSING
+            - ADDRESS_NEEDED
             - OWNER_NEEDED
             - REASON_NEEDED
             - NOTE_NEEDED
@@ -1624,6 +1707,7 @@ components:
             lastRate: { $ref: "#/components/schemas/Money" }
             limit: { $ref: "#/components/schemas/Money" }
             carats: { type: array, items: { type: string }, minItems: 1 }
+            categories: { type: array, items: { type: string }, minItems: 1, description: Ornament types without an HSN code. }
             date: { type: string, format: date }
             total: { $ref: "#/components/schemas/Money" }
             items:
@@ -2689,6 +2773,118 @@ components:
       required: [items, nextCursor]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/OldGold" } }
+        nextCursor: { type: [string, "null"] }
+
+    InvoiceNew:
+      type: object
+      additionalProperties: false
+      required: [jobId, expectedTotal]
+      properties:
+        jobId: { type: string, format: uuid }
+        expectedTotal: { type: string, description: The total the customer saw. }
+        customerPan: { type: [string, "null"], description: Kept with this bill only and never shown again. }
+        acknowledge: { type: array, items: { enum: [ADDRESS_NEEDED, PAN_NEEDED] } }
+
+    Invoice:
+      type: object
+      additionalProperties: false
+      required: [id, jobId, jobNumber, number, status, title, invoiceDate, dueDate, shop, customer, placeOfSupply, reverseCharge, lines, taxableValue, cgst, sgst, roundOff, total, totalInWords, replacesId, issuedBy, issuedAt, cancelledAt, cancelledBy, cancelReason, payments, balance]
+      properties:
+        id: { type: string, format: uuid }
+        jobId: { type: string, format: uuid }
+        jobNumber: { type: string }
+        number: { type: string, maxLength: 16 }
+        status: { enum: [ISSUED, CANCELLED, CREDITED] }
+        title: { enum: [TAX_INVOICE, INVOICE] }
+        invoiceDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        shop:
+          type: object
+          additionalProperties: false
+          required: [legalName, address, stateCode, phone, email, gstin, pan, upiId, billTerms]
+          properties:
+            legalName: { type: string }
+            address: { type: string }
+            stateCode: { type: string }
+            phone: { type: string }
+            email: { type: [string, "null"] }
+            gstin: { type: [string, "null"] }
+            pan: { type: [string, "null"] }
+            upiId: { type: [string, "null"] }
+            billTerms: { type: array, items: { type: string } }
+        customer:
+          type: object
+          additionalProperties: false
+          required: [id, name, address, deliveryAddress, stateCode, mobile, gstin]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            address: { type: [string, "null"] }
+            deliveryAddress: { type: [string, "null"] }
+            stateCode: { type: [string, "null"] }
+            mobile: { type: [string, "null"] }
+            gstin: { type: [string, "null"] }
+        placeOfSupply: { type: string }
+        reverseCharge: { type: boolean }
+        lines: { type: array, minItems: 1, description: One for each GST rate of an item., items: { $ref: "#/components/schemas/InvoiceLine" } }
+        taxableValue: { $ref: "#/components/schemas/Money" }
+        cgst: { $ref: "#/components/schemas/Money" }
+        sgst: { $ref: "#/components/schemas/Money" }
+        roundOff: { type: string, pattern: "^-?0\\.[0-9]{2}$" }
+        total: { $ref: "#/components/schemas/Money" }
+        totalInWords: { type: string }
+        replacesId: { type: [string, "null"], format: uuid, description: The cancelled bill that this one replaces. }
+        issuedBy: { type: string }
+        issuedAt: { type: string, format: date-time }
+        cancelledAt: { type: [string, "null"], format: date-time }
+        cancelledBy: { type: [string, "null"] }
+        cancelReason: { type: [string, "null"] }
+        payments: { type: array, description: Newest first., items: { $ref: "#/components/schemas/Payment" } }
+        balance: { $ref: "#/components/schemas/Balance" }
+
+    InvoiceLine:
+      type: object
+      additionalProperties: false
+      required: [lineNo, itemId, name, nameKn, description, hsn, quantity, carat, fineness, huid, price, discount, gstRate, taxableValue, cgst, sgst, total]
+      properties:
+        lineNo: { type: integer, minimum: 1 }
+        itemId: { type: string, format: uuid }
+        name: { type: string }
+        nameKn: { type: [string, "null"] }
+        description: { type: string }
+        hsn: { type: [string, "null"] }
+        quantity: { type: integer, minimum: 1 }
+        carat: { type: string }
+        fineness: { type: string }
+        huid: { type: [string, "null"] }
+        price: { $ref: "#/components/schemas/Price" }
+        discount: { $ref: "#/components/schemas/Money" }
+        gstRate: { type: string }
+        taxableValue: { $ref: "#/components/schemas/Money" }
+        cgst: { $ref: "#/components/schemas/Money" }
+        sgst: { $ref: "#/components/schemas/Money" }
+        total: { $ref: "#/components/schemas/Money" }
+
+    InvoicePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, jobId, jobNumber, number, invoiceDate, customerName, total, status]
+            properties:
+              id: { type: string, format: uuid }
+              jobId: { type: string, format: uuid }
+              jobNumber: { type: string }
+              number: { type: string }
+              invoiceDate: { type: string, format: date }
+              customerName: { type: string }
+              total: { $ref: "#/components/schemas/Money" }
+              status: { enum: [ISSUED, CANCELLED, CREDITED] }
         nextCursor: { type: [string, "null"] }
 
     AppInfo:

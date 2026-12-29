@@ -1,0 +1,58 @@
+package app.jewel.billing;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+
+class BillNumberTest extends BillingTest {
+
+    /**
+     * AC-12: no repeat, and a bill that fails leaves no gap. The first bills after a start are slow, and a slow computer
+     * would then reach the time limit of the database, so three bills go before.
+     */
+    @Test
+    void fortyAtTheSameMoment() {
+        for (int i = 0; i < 3; i++) {
+            billed(finished(), "123534.00");
+        }
+        List<JsonNode> orders = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            JsonNode o = booked();
+            ready(o, 0);
+            orders.add(o);
+        }
+        later(Duration.ofMinutes(1)); // a new minute for the request limit
+        AtomicInteger next = new AtomicInteger();
+        List<Response> answers = atOnce(40, () -> {
+            int i = next.getAndIncrement();
+            return bill(orders.get(i), i % 4 == 0 ? "1.00" : "118862.00");
+        });
+        assertThat(answers.stream().filter(r -> r.status() != 201)).hasSize(10).allMatch(r -> r.code().equals("TOTAL_CHANGED"));
+        String year = Numbering.financialYear(today());
+        assertThat(answers.stream().filter(r -> r.status() == 201).map(r -> text(r.json(), "number")))
+                .containsExactlyInAnyOrderElementsOf(
+                        IntStream.rangeClosed(4, 33).mapToObj(n -> "INV/%s/%04d".formatted(year, n)).toList());
+    }
+
+    /** The year ends at midnight in India, not at midnight UTC. */
+    @Test
+    void newYear() {
+        JsonNode last = finished();
+        JsonNode first = finished();
+        LocalDate march = LocalDate.of(today().plusMonths(9).getYear(), 3, 31);
+        later(Duration.between(clock.instant(), march.atTime(23, 59).atZone(INDIA).toInstant()));
+        assertThat(text(billed(last, "123534.00"), "number")).isEqualTo("INV/" + Numbering.financialYear(march) + "/0001");
+        later(Duration.ofMinutes(2));
+        JsonNode b = billed(first, "123534.00");
+        assertThat(text(b, "invoiceDate")).isEqualTo(march.plusDays(1).toString());
+        assertThat(text(b, "number")).isEqualTo("INV/" + Numbering.financialYear(march.plusDays(1)) + "/0001");
+        assertThat(Numbering.financialYear(march)).isNotEqualTo(Numbering.financialYear(march.plusDays(1)));
+    }
+}

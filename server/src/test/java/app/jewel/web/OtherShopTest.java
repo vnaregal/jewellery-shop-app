@@ -57,6 +57,7 @@ class OtherShopTest extends HttpTest {
         out.put("PATCH /orders/{id}/items/{itemId}", new Try(itemPath(booked(1)), body(1, "designNotes", "Changed")));
         out.put("POST /orders/{id}/items/{itemId}/estimates", new Try(itemPath(booked(1)) + "/estimates", body(1, "grossWeight", "11")));
         out.put("POST /orders/{id}/items/{itemId}/cancel", new Try(itemPath(booked(2)) + "/cancel", body(1, "reason", "No")));
+        out.put("GET /invoices/{id}", new Try("/invoices/" + billed(), null));
         // After the calls that add items, which need an active type and carat.
         out.put("PATCH /settings/carats/{id}", new Try("/settings/carats/" + first("carat"), body(0, "active", false)));
         out.put("PATCH /settings/categories/{id}", new Try("/settings/categories/" + first("category"), body(0, "active", false)));
@@ -101,6 +102,18 @@ class OtherShopTest extends HttpTest {
                 body(1, "expectedTotal", o.path("balance").path("billTotal").asString("")));
         assertThat(r.status()).as(r.body()).isEqualTo(200);
         return r.json();
+    }
+
+    /** A bill of theirs. */
+    private String billed() {
+        String order = path(booked(1)).substring("/orders/".length());
+        db.sql("update order_item set status = 'READY', final_calculation_id = current_calculation_id where job_id = cast(:j as uuid)")
+                .param("j", order).update();
+        String total = db.sql("update job set status = 'READY' where id = cast(:j as uuid) returning estimate_total")
+                .param("j", order).query(java.math.BigDecimal.class).single().toString();
+        Response r = save(API + "/invoices", theirs.owner(), UUID.randomUUID(), fields("jobId", order, "expectedTotal", total));
+        assertThat(r.status()).as(r.body()).isEqualTo(201);
+        return r.json().path("id").asString("");
     }
 
     private static String itemPath(JsonNode order) {
@@ -158,9 +171,11 @@ class OtherShopTest extends HttpTest {
         before = everything(theirs.id());
         Map<String, Map<String, Object>> withAJob = Map.of(
                 "/payments", fields("jobId", theirJob, "method", "CASH", "amount", "1"),
+                "/invoices", fields("jobId", theirJob, "expectedTotal", "1"),
                 "/old-gold", fields("jobId", theirJob, "caratId", first("carat").toString(), "description", "Bangle", "grossWeight", "1"));
         withAJob.forEach((path, body) ->
                 refused(save(API + path, mine.owner(), UUID.randomUUID(), body), 404, "NOT_FOUND"));
+        assertThat(call("GET", API + "/invoices?jobId=" + theirJob, mine.owner(), null).json().path("items")).isEmpty();
         assertThat(call("GET", API + "/payments?jobId=" + theirJob, mine.owner(), null).json().path("items")).isEmpty();
         assertThat(call("GET", API + "/rates?carat=" + first("carat"), mine.owner(), null).json().path("items")).isEmpty();
         assertThat(everything(theirs.id())).isEqualTo(before);
