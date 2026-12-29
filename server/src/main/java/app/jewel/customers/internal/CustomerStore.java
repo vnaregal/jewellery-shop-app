@@ -1,5 +1,6 @@
 package app.jewel.customers.internal;
 
+import app.jewel.customers.Customers.Locked;
 import app.jewel.shared.input.Text;
 import app.jewel.shared.input.Warning.Match;
 import app.jewel.shared.time.DbTime;
@@ -23,7 +24,7 @@ public class CustomerStore {
 
     /** {@code toString} leaves out personal details, so that they cannot reach a log by accident. */
     public record Customer(UUID id, String name, String mobile, String address, String deliveryAddress, String stateCode,
-            String email, String pan, String gstin, Instant messageConsentAt, int version) {
+            String email, String pan, String gstin, Instant messageConsentAt, UUID mergedIntoId, boolean hidden, int version) {
 
         @JsonProperty
         public boolean messageConsent() {
@@ -67,10 +68,19 @@ public class CustomerStore {
         tx.sql("select id from customer where id = :id for no key update").param("id", id).query(UUID.class).single();
     }
 
-    /** Neither merged nor hidden. */
-    public boolean isOpen(JdbcClient tx, UUID id) {
-        return tx.sql("select count(*) from customer where id = :id" + IN_USE).param("id", id).query(Integer.class)
-                .single() == 1;
+    /** Neither merged nor hidden, and it stays so until the end of this transaction. Waits while somebody closes it. */
+    public boolean stayOpen(JdbcClient tx, UUID id) {
+        return tx.sql("select id from customer where id = :id" + IN_USE + "for key share").param("id", id).query(UUID.class)
+                .optional().isPresent();
+    }
+
+    /** Always in the same order, so that two calls never wait for each other. */
+    public List<Locked> lockForClosing(JdbcClient tx, Collection<UUID> ids) {
+        return tx.sql("""
+                select id, version, merged_into_id is null and hidden_at is null as open from customer
+                where id = any(:ids) order by id for update
+                """).param("ids", ids.toArray(UUID[]::new))
+                .query((r, n) -> new Locked(r.getObject("id", UUID.class), r.getInt("version"), r.getBoolean("open"))).list();
     }
 
     public Map<UUID, String> names(JdbcClient tx, Collection<UUID> ids) {
@@ -140,6 +150,7 @@ public class CustomerStore {
     private static Customer row(ResultSet r, int n) throws SQLException {
         return new Customer(r.getObject("id", UUID.class), r.getString("name"), r.getString("mobile"),
                 r.getString("address"), r.getString("delivery_address"), r.getString("state_code"), r.getString("email"),
-                r.getString("pan"), r.getString("gstin"), DbTime.read(r, "message_consent_at"), r.getInt("version"));
+                r.getString("pan"), r.getString("gstin"), DbTime.read(r, "message_consent_at"),
+                r.getObject("merged_into_id", UUID.class), r.getObject("hidden_at") != null, r.getInt("version"));
     }
 }

@@ -777,7 +777,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Customer" }
-              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","version":0,"warnings":[]}
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","mergedIntoId":null,"hidden":false,"version":0,"warnings":[]}
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -797,7 +797,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Customer" }
-              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","version":0,"warnings":[]}
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","mergedIntoId":null,"hidden":false,"version":0,"warnings":[]}
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -821,7 +821,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Customer" }
-              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","version":0,"warnings":[]}
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","mergedIntoId":null,"hidden":false,"version":0,"warnings":[]}
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2281,7 +2281,7 @@ components:
     Customer:
       type: object
       additionalProperties: false
-      required: [id, name, mobile, address, deliveryAddress, stateCode, email, pan, gstin, messageConsent, messageConsentAt, version, warnings]
+      required: [id, name, mobile, address, deliveryAddress, stateCode, email, pan, gstin, messageConsent, messageConsentAt, mergedIntoId, hidden, version, warnings]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -2294,6 +2294,8 @@ components:
         gstin: { type: [string, "null"] }
         messageConsent: { type: boolean }
         messageConsentAt: { type: [string, "null"], format: date-time }
+        mergedIntoId: { type: [string, "null"], format: uuid, description: The record that is used instead. This one cannot be changed. }
+        hidden: { type: boolean, description: The personal details were erased. }
         version: { $ref: "#/components/schemas/Version" }
         warnings: { type: array, items: { $ref: "#/components/schemas/Warning" } }
 

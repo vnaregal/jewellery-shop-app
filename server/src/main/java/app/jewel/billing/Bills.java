@@ -4,6 +4,7 @@ import app.jewel.billing.internal.InvoiceStore;
 import app.jewel.shared.error.ApiException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -32,6 +33,11 @@ public class Bills {
         if (active(tx, jobId).isPresent()) {
             throw new ApiException(409, "BILL_ACTIVE");
         }
+    }
+
+    /** Those of these jobs that had a bill and have none now. */
+    public Set<UUID> toBillAgain(JdbcClient tx, Collection<UUID> jobIds) {
+        return store.withoutActive(tx, jobIds);
     }
 
     /** Jobs that had a bill and have none now. */

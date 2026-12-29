@@ -9,6 +9,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -82,6 +83,13 @@ public class InvoiceStore {
     public Set<UUID> withoutActive(JdbcClient tx) {
         return new HashSet<>(tx.sql("select job_id from invoice group by job_id having bool_and(status <> 'ISSUED')")
                 .query(UUID.class).list());
+    }
+
+    /** Those of these jobs that had a bill and have none now. */
+    public Set<UUID> withoutActive(JdbcClient tx, Collection<UUID> jobIds) {
+        return new HashSet<>(tx.sql("""
+                select job_id from invoice where job_id = any(:ids) group by job_id having bool_and(status <> 'ISSUED')
+                """).param("ids", jobIds.toArray(UUID[]::new)).query(UUID.class).list());
     }
 
     /** False when it was no longer active. */

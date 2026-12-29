@@ -147,6 +147,35 @@ class JobsTest extends HttpTest {
     }
 
     @Test
+    void movedToAnotherCustomer() {
+        UUID asha = fx.customer(shop);
+        UUID other = fx.customer(shop);
+        UUID one = fx.job(shop, asha, "ORDER");
+        UUID two = fx.job(shop, other, "SALE");
+        UUID three = fx.job(shop, asha, "ORDER");
+        List<UUID> inOrder = java.util.stream.Stream.of(one, two, three)
+                .sorted(java.util.Comparator.comparing(UUID::toString)).toList();
+        in(c -> {
+            assertThat(jobs.lockOf(c, List.of(asha, other))).extracting(Job::id).containsExactlyElementsOf(inOrder);
+            jobs.moveTo(c, List.of(jobs.lock(c, one), jobs.lock(c, three)), other);
+            assertThat(jobs.lockOf(c, List.of(other))).extracting(Job::id, Job::customerId, Job::version).containsExactlyInAnyOrder(
+                    org.assertj.core.groups.Tuple.tuple(one, other, 1), org.assertj.core.groups.Tuple.tuple(two, other, 0),
+                    org.assertj.core.groups.Tuple.tuple(three, other, 1));
+            assertThat(jobs.lockOf(c, List.of(asha))).isEmpty();
+        });
+    }
+
+    @Test
+    void balancesOfSeveral() {
+        UUID one = fx.job(shop, fx.customer(shop), "ORDER");
+        UUID two = fx.job(shop, fx.customer(shop), "ORDER");
+        fx.payment(shop, one, "RECEIPT", new BigDecimal("20000.00"));
+        fx.invoice(shop, two, "SLJ/26-27/0001", new BigDecimal("500.00"));
+        in(c -> assertThat(jobs.balances(c, List.of(one, two)))
+                .isEqualTo(Map.of(one, jobs.balance(c, one), two, jobs.balance(c, two))));
+    }
+
+    @Test
     void handedOverOnce() {
         UUID job = fx.job(shop, fx.customer(shop), "ORDER");
         in(c -> assertThat(jobs.delivery(c, job)).isEmpty());

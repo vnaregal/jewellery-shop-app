@@ -5,6 +5,7 @@ import app.jewel.shared.error.ApiException;
 import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -21,15 +22,22 @@ public class Customers {
         }
     }
 
+    /** A customer nobody else can change or give new work now. {@code open} means neither merged nor hidden. */
+    public record Locked(UUID id, int version, boolean open) {
+    }
+
     private final CustomerStore store;
 
     Customers(CustomerStore store) {
         this.store = store;
     }
 
-    /** New work needs a customer who is there, and not merged into another one or hidden. */
+    /**
+     * New work needs a customer who is there, and not merged into another one or hidden. It stays so until the end of this
+     * transaction.
+     */
     public void requireOpen(JdbcClient tx, UUID id) {
-        if (!store.isOpen(tx, id)) {
+        if (!store.stayOpen(tx, id)) {
             throw ApiException.invalidField("customerId");
         }
     }
@@ -42,6 +50,15 @@ public class Customers {
     /** One at a time adds up this customer's cash. Lock the job first. New work for the customer does not wait. */
     public void lock(JdbcClient tx, UUID id) {
         store.lock(tx, id);
+    }
+
+    /** Before merging or hiding. Lock all their jobs first. */
+    public Map<UUID, Locked> lockForClosing(JdbcClient tx, Collection<UUID> ids) {
+        Map<UUID, Locked> out = store.lockForClosing(tx, ids).stream().collect(Collectors.toMap(Locked::id, c -> c));
+        if (!out.keySet().containsAll(ids)) {
+            throw ApiException.notFound();
+        }
+        return out;
     }
 
     /** Never log these. */

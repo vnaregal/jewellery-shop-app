@@ -104,7 +104,7 @@ class CustomerController {
     ResponseEntity<String> add(@RequestHeader(name = RequestKey.HEADER, required = false) String key, @RequestBody JsonNode body,
             @AuthenticationPrincipal Principal person) {
         Fields f = Fields.of(body);
-        Customer wanted = read(f, new Customer(null, null, null, null, null, null, null, null, null, null, 0));
+        Customer wanted = read(f, new Customer(null, null, null, null, null, null, null, null, null, null, null, false, 0));
         f.check();
         Customer checked = withGstin(wanted);
         return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
@@ -149,13 +149,13 @@ class CustomerController {
         Instant consentAt = consent == null || !consent ? null
                 : now.messageConsentAt() == null ? clock.instant() : now.messageConsentAt();
         return new Customer(now.id(), name, mobile, address, delivery, stateCode, email, pan, gstin, consentAt,
-                now.version());
+                now.mergedIntoId(), now.hidden(), now.version());
     }
 
     private static Customer withGstin(Customer c) {
         String gstin = c.gstin() == null ? null : GstNumber.parse(c.gstin()).value();
         return new Customer(c.id(), c.name(), c.mobile(), c.address(), c.deliveryAddress(), c.stateCode(), c.email(),
-                c.pan(), gstin, c.messageConsentAt(), c.version());
+                c.pan(), gstin, c.messageConsentAt(), c.mergedIntoId(), c.hidden(), c.version());
     }
 
     private CustomerAnswer answer(JdbcClient tx, Customer c, boolean checkMobile, boolean checkGstin) {

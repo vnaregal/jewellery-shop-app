@@ -137,10 +137,24 @@ public class JobStore {
         return out;
     }
 
+    public List<Job> lockOf(JdbcClient tx, Collection<UUID> customerIds) {
+        return tx.sql("select * from job where customer_id = any(:customers) order by id for update")
+                .param("customers", customerIds.toArray(UUID[]::new)).query(JobStore::row).list();
+    }
+
+    public void moveTo(JdbcClient tx, Collection<UUID> jobIds, UUID customerId) {
+        tx.sql("update job set customer_id = :customer, version = version + 1 where id = any(:ids)")
+                .param("customer", customerId).param("ids", jobIds.toArray(UUID[]::new)).update();
+    }
+
     /** Without an active bill, the total is an estimate. */
-    public Balance balance(JdbcClient tx, UUID jobId) {
-        return tx.sql("select billed, bill_total, net_payments, due from job_balance where job_id = :job").param("job", jobId)
-                .query((r, n) -> new Balance(!r.getBoolean("billed"), r.getBigDecimal("bill_total"),
-                        r.getBigDecimal("net_payments").setScale(2), r.getBigDecimal("due"))).single();
+    public Map<UUID, Balance> balances(JdbcClient tx, Collection<UUID> jobIds) {
+        Map<UUID, Balance> out = new HashMap<>();
+        tx.sql("select job_id, billed, bill_total, net_payments, due from job_balance where job_id = any(:ids)")
+                .param("ids", jobIds.toArray(UUID[]::new)).query(r -> {
+                    out.put(r.getObject("job_id", UUID.class), new Balance(!r.getBoolean("billed"), r.getBigDecimal("bill_total"),
+                            r.getBigDecimal("net_payments").setScale(2), r.getBigDecimal("due")));
+                });
+        return out;
     }
 }

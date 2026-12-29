@@ -86,6 +86,16 @@ public class Jobs {
         return store.find(tx, null, id, true).orElseThrow(ApiException::notFound);
     }
 
+    /** All jobs of these customers, locked in the order of their IDs. Lock the customers afterwards, never before. */
+    public List<Job> lockOf(JdbcClient tx, Collection<UUID> customerIds) {
+        return store.lockOf(tx, customerIds);
+    }
+
+    /** The jobs must be locked. An open screen of theirs gets VERSION_CHANGED. */
+    public void moveTo(JdbcClient tx, List<Job> moved, UUID customerId) {
+        store.moveTo(tx, moved.stream().map(Job::id).toList(), customerId);
+    }
+
     public Job save(JdbcClient tx, Job job) {
         if (!store.change(tx, job)) {
             throw ApiException.versionChanged();
@@ -126,6 +136,10 @@ public class Jobs {
     }
 
     public Balance balance(JdbcClient tx, UUID jobId) {
-        return store.balance(tx, jobId);
+        return store.balances(tx, List.of(jobId)).get(jobId);
+    }
+
+    public Map<UUID, Balance> balances(JdbcClient tx, Collection<UUID> jobIds) {
+        return store.balances(tx, jobIds);
     }
 }
