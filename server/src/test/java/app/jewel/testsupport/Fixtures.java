@@ -126,6 +126,22 @@ public final class Fixtures {
         return id;
     }
 
+    public UUID refund(UUID tenant, UUID job, UUID original, BigDecimal amount) {
+        return correction(tenant, job, "REFUND", original, "CASH", amount);
+    }
+
+    /** A REFUND or REVERSAL of a receipt. */
+    public UUID correction(UUID tenant, UUID job, String kind, UUID original, String method, BigDecimal amount) {
+        UUID id = UUID.randomUUID();
+        o.sql("""
+                insert into payment (tenant_id, id, job_id, number, kind, method, amount, direction, original_id, reason,
+                    approved_by, business_date, by_member)
+                values (:t, :id, :j, :n, :k, :m, :a, -1, :o, 'Test', :by, current_date, :by)
+                """).param("t", tenant).param("id", id).param("j", job).param("n", "RFD/" + next()).param("k", kind)
+                .param("m", method).param("a", amount).param("o", original).param("by", owner(tenant)).update();
+        return id;
+    }
+
     /** One valid row in every one of the 29 shop tables, for the given shop. */
     public void seedAll(UUID t) {
         UUID by = owner(t);

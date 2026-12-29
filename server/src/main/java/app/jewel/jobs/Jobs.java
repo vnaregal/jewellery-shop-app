@@ -57,6 +57,20 @@ public class Jobs {
         return store.find(tx, type, id, false);
     }
 
+    /** A job of any type. */
+    public Optional<Job> find(JdbcClient tx, UUID id) {
+        return store.find(tx, null, id, false);
+    }
+
+    public Set<UUID> ofCustomer(JdbcClient tx, UUID customerId) {
+        return store.ofCustomer(tx, customerId);
+    }
+
+    /** The customer of each job. */
+    public Map<UUID, UUID> customers(JdbcClient tx, Collection<UUID> jobIds) {
+        return store.customers(tx, jobIds);
+    }
+
     /** Newest first. {@code only} is null when every job may be shown, {@code after} for the first page. */
     public List<Job> newest(JdbcClient tx, String type, Set<String> statuses, Set<UUID> only, After after, int limit) {
         return store.newest(tx, type, statuses, only, after, limit);
@@ -67,11 +81,17 @@ public class Jobs {
         return store.find(tx, type, id, true).orElseThrow(ApiException::notFound);
     }
 
+    /** The same for a job of any type. */
+    public Job lock(JdbcClient tx, UUID id) {
+        return store.find(tx, null, id, true).orElseThrow(ApiException::notFound);
+    }
+
     public Job save(JdbcClient tx, Job job) {
         if (!store.change(tx, job)) {
             throw ApiException.versionChanged();
         }
-        return new Job(job.id(), job.number(), job.customerId(), job.status(), job.estimateTotal(), job.businessDate(),
+        return new Job(job.id(), job.type(), job.number(), job.customerId(), job.status(), job.estimateTotal(), job.retained(),
+                job.businessDate(),
                 job.bookedAt(), job.closedAt(), job.statusReason(), job.createdBy(), job.createdAt(), job.version() + 1);
     }
 
@@ -93,6 +113,16 @@ public class Jobs {
     /** The numbers of those that are booked. */
     public Map<UUID, String> numbers(JdbcClient tx, Collection<UUID> jobIds) {
         return store.numbers(tx, jobIds);
+    }
+
+    /** The handover, once for each job. {@code approvedBy} is the owner who allowed the credit, or null. */
+    public void deliver(JdbcClient tx, UUID tenantId, UUID jobId, String recipient, BigDecimal credit, UUID approvedBy,
+            UUID memberId) {
+        store.deliver(tx, tenantId, jobId, new Delivery(recipient, credit, approvedBy, memberId, clock.instant()));
+    }
+
+    public Optional<Delivery> delivery(JdbcClient tx, UUID jobId) {
+        return store.delivery(tx, jobId);
     }
 
     public Balance balance(JdbcClient tx, UUID jobId) {

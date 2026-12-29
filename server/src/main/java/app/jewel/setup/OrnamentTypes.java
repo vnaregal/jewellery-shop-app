@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class OrnamentTypes {
 
-    /** {@code wastageType} is PERCENT or GRAMS. */
-    public record OrnamentType(UUID id, String nameEn, String nameKn, boolean active, String wastageType,
+    /** {@code wastageType} is PERCENT or GRAMS. {@code hsn} may be null. */
+    public record OrnamentType(UUID id, String nameEn, String nameKn, String hsn, boolean active, String wastageType,
             BigDecimal wastageValue, BigDecimal makingRate, BigDecimal minMaking) {
     }
 
@@ -34,7 +34,7 @@ public class OrnamentTypes {
     }
 
     private static OrnamentType of(Category c) {
-        return new OrnamentType(c.id(), c.nameEn(), c.nameKn(), c.active(), c.wastageType().name(), c.wastageValue(),
+        return new OrnamentType(c.id(), c.nameEn(), c.nameKn(), c.hsn(), c.active(), c.wastageType().name(), c.wastageValue(),
                 c.makingRate(), c.minMaking());
     }
 }

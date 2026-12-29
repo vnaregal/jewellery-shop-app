@@ -120,6 +120,50 @@ class JobsTest extends HttpTest {
         in(c -> assertThat(work.itemsOf(c, ravi)).isEmpty());
     }
 
+    @Test
+    void lockedByItsIdAlone() {
+        UUID sale = fx.job(shop, fx.customer(shop), "SALE");
+        in(c -> {
+            Job job = jobs.lock(c, sale);
+            assertThat(job.type()).isEqualTo("SALE");
+            assertThat(job.retained()).isEqualTo(new BigDecimal("0.00"));
+            assertThat(jobs.save(c, job.withRetained(new BigDecimal("50.00")))).isEqualTo(jobs.lock(c, sale));
+        });
+        assertThatThrownBy(() -> tx.runVoid(fx.shop(), c -> jobs.lock(c, sale)))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.status()).isEqualTo(404));
+    }
+
+    @Test
+    void jobsOfACustomer() {
+        UUID asha = fx.customer(shop);
+        UUID one = fx.job(shop, asha, "ORDER");
+        UUID two = fx.job(shop, asha, "SALE");
+        UUID other = fx.job(shop, fx.customer(shop), "ORDER");
+        in(c -> {
+            assertThat(jobs.ofCustomer(c, asha)).containsExactlyInAnyOrder(one, two);
+            assertThat(jobs.customers(c, List.of(one, two))).isEqualTo(Map.of(one, asha, two, asha));
+            assertThat(jobs.find(c, other)).get().extracting(Job::id).isEqualTo(other);
+        });
+    }
+
+    @Test
+    void handedOverOnce() {
+        UUID job = fx.job(shop, fx.customer(shop), "ORDER");
+        in(c -> assertThat(jobs.delivery(c, job)).isEmpty());
+        in(c -> jobs.deliver(c, shop, job, "Asha", new BigDecimal("55534.00"), owner, owner));
+        in(c -> assertThat(jobs.delivery(c, job)).contains(
+                new Delivery("Asha", new BigDecimal("55534.00"), owner, owner, clock.instant())));
+        assertThatThrownBy(() -> tx.runVoid(shop, c -> jobs.deliver(c, shop, job, "Asha", BigDecimal.ZERO, null, owner)))
+                .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+    }
+
+    @Test
+    void balanceOfABill() {
+        UUID job = fx.job(shop, fx.customer(shop), "ORDER");
+        fx.invoice(shop, job, "SLJ/26-27/0001", new BigDecimal("500.00"));
+        in(c -> assertThat(jobs.balance(c, job).estimated()).isFalse());
+    }
+
     /** From the database's own view, which is the only place that works it out. */
     @Test
     void balance() {

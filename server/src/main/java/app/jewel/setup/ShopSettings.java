@@ -1,5 +1,6 @@
 package app.jewel.setup;
 
+import app.jewel.setup.internal.Settings;
 import app.jewel.setup.internal.SettingsStore;
 import app.jewel.shared.error.ApiException;
 import app.jewel.shared.input.GstNumber;
@@ -14,10 +15,34 @@ import org.springframework.stereotype.Component;
 @Component
 public class ShopSettings {
 
+    /** The shop as a bill shows it. {@code gstin}, {@code pan}, {@code upiId} and {@code email} may be null. */
+    public record BillShop(String legalName, String address, String stateCode, String phone, String email, String gstin,
+            String pan, String upiId, List<String> billTerms, String billPrefix, int dueDays, int cancelDays) {
+        @Override
+        public String toString() {
+            return "BillShop[" + billPrefix + "]";
+        }
+    }
+
+    /** {@code cashWarnOnly}: staff may go on after a warning. */
+    public record MoneyLimits(BigDecimal cash, boolean cashWarnOnly, BigDecimal pan) {
+    }
+
     private final SettingsStore store;
 
     ShopSettings(SettingsStore store) {
         this.store = store;
+    }
+
+    public BillShop forBill(JdbcClient tx) {
+        Settings s = store.read(tx).orElseThrow(ApiException::notFound);
+        return new BillShop(s.legalName(), s.address(), s.stateCode(), s.phone(), s.email(), s.gstin(), s.pan(), s.upiId(),
+                s.billTerms(), s.billPrefix(), s.dueDays(), s.invoiceCancelDays());
+    }
+
+    public MoneyLimits limits(JdbcClient tx) {
+        Settings s = store.read(tx).orElseThrow(ApiException::notFound);
+        return new MoneyLimits(s.cashLimit(), s.cashLimitAction() == Settings.LimitAction.WARN, s.panLimit());
     }
 
     public String stateCode(JdbcClient tx) {

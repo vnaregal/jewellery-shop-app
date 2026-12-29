@@ -1,8 +1,5 @@
-package app.jewel.orders.internal;
+package app.jewel.jobs;
 
-import app.jewel.jobs.Price;
-import app.jewel.jobs.PriceInput;
-import app.jewel.jobs.Stone;
 import app.jewel.pricing.ItemResult;
 import java.math.BigDecimal;
 import java.util.List;

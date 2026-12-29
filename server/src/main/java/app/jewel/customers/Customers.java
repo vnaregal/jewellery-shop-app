@@ -12,6 +12,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class Customers {
 
+    /** The customer as a bill shows them. Everything but the name may be null. */
+    public record BillCustomer(UUID id, String name, String address, String deliveryAddress, String stateCode,
+            String mobile, String gstin, String pan) {
+        @Override
+        public String toString() {
+            return "BillCustomer[" + id + "]";
+        }
+    }
+
     private final CustomerStore store;
 
     Customers(CustomerStore store) {
@@ -23,6 +32,16 @@ public class Customers {
         if (!store.isOpen(tx, id)) {
             throw ApiException.invalidField("customerId");
         }
+    }
+
+    public BillCustomer forBill(JdbcClient tx, UUID id) {
+        CustomerStore.Customer c = store.find(tx, id).orElseThrow(ApiException::notFound);
+        return new BillCustomer(c.id(), c.name(), c.address(), c.deliveryAddress(), c.stateCode(), c.mobile(), c.gstin(), c.pan());
+    }
+
+    /** One at a time adds up this customer's cash. Lock the job first. New work for the customer does not wait. */
+    public void lock(JdbcClient tx, UUID id) {
+        store.lock(tx, id);
     }
 
     /** Never log these. */

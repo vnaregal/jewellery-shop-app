@@ -1,5 +1,6 @@
 package app.jewel.orders.internal;
 
+import app.jewel.jobs.PriceView;
 import app.jewel.customers.Customers;
 import app.jewel.jobs.Calculations;
 import app.jewel.jobs.Job;

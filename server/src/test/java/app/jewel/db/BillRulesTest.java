@@ -64,6 +64,36 @@ class BillRulesTest {
         assertThat(changed).isEqualTo(1);
     }
 
+    private int set(UUID t, UUID invoice, String what) {
+        return owner.sql("update invoice set " + what + " where tenant_id = :t and id = :id").param("t", t)
+                .param("id", invoice).update();
+    }
+
+    /** Its number stays used for ever, so it can never come back (FR-INV-05). */
+    @Test
+    void cancelledForEver() {
+        UUID t = fx.tenant();
+        UUID inv = fx.invoice(t, fx.job(t, fx.customer(t), "SALE"), "SLJ/26-27/0001", HUNDRED);
+        String by = "'" + fx.owner(t) + "'";
+        for (String part : new String[] {"cancelled_by = " + by + ", cancel_reason = 'typo'",
+                "cancelled_at = now(), cancel_reason = 'typo'", "cancelled_at = now(), cancelled_by = " + by}) {
+            assertThatThrownBy(() -> set(t, inv, "status = 'CANCELLED', " + part)).isInstanceOf(DataIntegrityViolationException.class);
+        }
+        set(t, inv, "status = 'CANCELLED', cancelled_at = now(), cancelled_by = " + by + ", cancel_reason = 'typo'");
+        for (String change : new String[] {"status = 'ISSUED', cancelled_at = null, cancelled_by = null, cancel_reason = null",
+                "status = 'ISSUED'", "status = 'CREDITED'", "cancel_reason = 'other'"}) {
+            assertThatThrownBy(() -> set(t, inv, change)).as(change).isInstanceOf(DataAccessException.class);
+        }
+    }
+
+    @Test
+    void creditedOnlyOnce() {
+        UUID t = fx.tenant();
+        UUID inv = fx.invoice(t, fx.job(t, fx.customer(t), "SALE"), "SLJ/26-27/0001", HUNDRED);
+        assertThat(set(t, inv, "status = 'CREDITED'")).isEqualTo(1);
+        assertThatThrownBy(() -> set(t, inv, "status = 'ISSUED'")).isInstanceOf(DataAccessException.class);
+    }
+
     @Test
     void repairWeightReasonRequired() {
         UUID t = fx.tenant();

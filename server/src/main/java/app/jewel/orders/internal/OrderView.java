@@ -1,5 +1,6 @@
 package app.jewel.orders.internal;
 
+import app.jewel.jobs.PriceView;
 import app.jewel.jobs.Jobs.Balance;
 import java.math.BigDecimal;
 import java.time.Instant;

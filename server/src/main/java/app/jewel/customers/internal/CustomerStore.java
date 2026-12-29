@@ -63,6 +63,10 @@ public class CustomerStore {
         return tx.sql("select * from customer where id = :id").param("id", id).query(CustomerStore::row).optional();
     }
 
+    public void lock(JdbcClient tx, UUID id) {
+        tx.sql("select id from customer where id = :id for no key update").param("id", id).query(UUID.class).single();
+    }
+
     /** Neither merged nor hidden. */
     public boolean isOpen(JdbcClient tx, UUID id) {
         return tx.sql("select count(*) from customer where id = :id" + IN_USE).param("id", id).query(Integer.class)

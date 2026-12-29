@@ -36,10 +36,10 @@ class BalanceViewTest {
         UUID t = fx.tenant();
         UUID job = fx.job(t, fx.customer(t), "SALE");
         UUID inv = fx.invoice(t, job, "SLJ/26-27/0001", bd("100000.00"));
-        fx.payment(t, job, "RECEIPT", bd("100000.00"));
+        UUID paid = fx.payment(t, job, "RECEIPT", bd("100000.00"));
         fx.creditNote(t, inv, bd("10000.00"));
         assertThat(due(t, job)).isEqualTo("-10000.00");
-        fx.payment(t, job, "REFUND", bd("10000.00"));
+        fx.refund(t, job, paid, bd("10000.00"));
         assertThat(due(t, job)).isEqualTo("0.00");
     }
 

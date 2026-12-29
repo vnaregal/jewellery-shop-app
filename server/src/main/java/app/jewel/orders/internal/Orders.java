@@ -1,5 +1,6 @@
 package app.jewel.orders.internal;
 
+import app.jewel.jobs.PriceView;
 import app.jewel.audit.Audit;
 import app.jewel.billing.DocType;
 import app.jewel.billing.Numbering;

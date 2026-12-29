@@ -1,11 +1,12 @@
 package app.jewel.orders;
 
+import app.jewel.jobs.PriceView;
 import app.jewel.jobs.Calculations;
 import app.jewel.jobs.Price;
 import app.jewel.orders.internal.ChargeRules;
 import app.jewel.orders.internal.ItemReader;
 import app.jewel.orders.internal.ItemRequest;
-import app.jewel.orders.internal.PriceView;
+
 import app.jewel.orders.internal.ShopLists;
 import app.jewel.pricing.InvoiceTotals;
 import app.jewel.pricing.Pricing;
