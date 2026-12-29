@@ -68,6 +68,12 @@ class OtherShopTest extends HttpTest {
                 .isEqualTo(200);
         out.put(OF_A_GOLDSMITH, new Try("/jobs/assigned/" + given.substring(given.lastIndexOf('/') + 1), null));
         theirGoldsmith = goldsmith.token();
+        String checked = itemPath(booked(1));
+        db.sql("update order_item set status = 'QUALITY_CHECK' where id = cast(:id as uuid)")
+                .param("id", checked.substring(checked.lastIndexOf('/') + 1)).update();
+        out.put("POST /orders/{id}/items/{itemId}/complete", new Try(checked + "/complete", body(1, "grossWeight", "11")));
+        out.put("POST /orders/{id}/items/{itemId}/reprice",
+                new Try(itemPath(booked(1)) + "/reprice", body(1, "newRate", "11100", "reason", "Old customer")));
         return out;
     }
 

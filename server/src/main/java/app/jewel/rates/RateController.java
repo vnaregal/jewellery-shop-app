@@ -112,7 +112,7 @@ class RateController {
                 throw ApiException.invalidField("caratId");
             }
             BigDecimal last = store.last(tx, caratId).map(Entry::rate).orElse(null);
-            if (last != null && !confirmed && unusual(last, rate)) {
+            if (last != null && !confirmed && Rates.unusual(last, rate)) {
                 throw new ApiException(422, "RATE_UNUSUAL", Map.of("lastRate", last));
             }
             UUID id = store.add(tx, person.tenantId(), caratId, days.today(tx, person.tenantId()), rate,
@@ -121,10 +121,5 @@ class RateController {
                     last == null ? null : new Rate(last), new Rate(rate), null);
             return store.find(tx, id);
         });
-    }
-
-    /** More than 10% away from the last rate, such as 1,030 typed for 10,300 (L5). */
-    private static boolean unusual(BigDecimal last, BigDecimal rate) {
-        return rate.subtract(last).abs().multiply(BigDecimal.TEN).compareTo(last) > 0;
     }
 }

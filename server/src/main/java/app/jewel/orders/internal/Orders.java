@@ -443,6 +443,70 @@ public class Orders {
         }
     }
 
+    // -------------------------------------------- Final weights and reprice
+
+    /** The price of the finished ornament at the locked rate. Doing it again corrects it. */
+    public void complete(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
+        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+            if (!Steps.item(now.status(), READY, person.role())) {
+                throw stepNotAllowed();
+            }
+            if (!f.given("grossWeight")) {
+                f.invalid("grossWeight");
+            }
+            String huid = ItemReader.huid(f, now);
+            Price was = open.price(now);
+            Price next = nextPrice(tx, person, open, now, f);
+            Item done = now.withDetails(now.description(), now.designNotes(), now.promisedOn(), huid);
+            if (now.ready() && next.same(was)) {
+                return done.equals(now) ? null : done;
+            }
+            Price saved = calculations.save(tx, person.tenantId(), orderId, "FINAL", next, person.membershipId());
+            open.prices.put(saved.id(), saved);
+            if (!now.ready()) {
+                jobs.step(tx, person.tenantId(), orderId, itemId, now.status(), READY, null, person.membershipId());
+            }
+            auditCharges(tx, person, itemId, Charges.of(was.input()), next.input(), next.changeReason());
+            audit.record(tx, person.tenantId(), person.membershipId(), "ITEM_COMPLETED", "order_item", itemId, weighed(was),
+                    weighed(next), next.changeReason());
+            return done.withFinal(saved.id()).withStatus(READY);
+        });
+    }
+
+    private static Map<String, Object> weighed(Price p) {
+        return Map.of("grossWeight", p.input().gross(), "total", p.result().total());
+    }
+
+    /** The owner changes the locked rate. The day it was first locked, and the rate of that day, stay on record. */
+    public void reprice(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
+        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+            BigDecimal rate = f.decimal("newRate", null, 12, 2, Need.REQUIRED);
+            if (rate != null && rate.signum() == 0) {
+                f.invalid("newRate");
+            }
+            Boolean confirmed = f.flag("confirmBigChange", false);
+            String reason = neededReason(f);
+            if (rate.compareTo(now.lockedRate()) == 0) {
+                return null;
+            }
+            if (!confirmed && Rates.unusual(now.lockedRate(), rate)) {
+                throw new ApiException(422, "RATE_UNUSUAL", Map.of("lastRate", now.lockedRate()));
+            }
+            TaxRates gst = tax.jewellery(tx, days.today(tx, person.tenantId()));
+            Price estimate = calculations.price(open.prices.get(now.estimateId()).input(), now.lockedRateId(), rate, gst, reason);
+            Item next = withEstimate(tx, person, open, now, estimate, reason).locked(rate, now.lockedRateId(), now.lockedAt());
+            if (now.ready()) {
+                Price last = calculations.save(tx, person.tenantId(), orderId, "FINAL",
+                        calculations.price(open.price(now).input(), now.lockedRateId(), rate, gst, reason), person.membershipId());
+                open.prices.put(last.id(), last);
+                next = next.withFinal(last.id());
+            }
+            audit.record(tx, person.tenantId(), person.membershipId(), "REPRICED", "order_item", itemId,
+                    Map.of("lockedRate", now.lockedRate()), Map.of("lockedRate", rate), reason);
+            return next;
+        });
+    }
+
     // --------------------------------------------------------------- Shared
 
     /** A locked order with its items and the price of each that counts now. */

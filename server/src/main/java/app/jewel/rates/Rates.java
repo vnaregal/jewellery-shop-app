@@ -5,6 +5,7 @@ import app.jewel.setup.Carat;
 import app.jewel.setup.Carats;
 import app.jewel.shared.error.ApiException;
 import app.jewel.shared.time.ShopDay;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -28,6 +29,11 @@ public class Rates {
         this.store = store;
         this.carats = carats;
         this.days = days;
+    }
+
+    /** More than 10% away from the last rate, such as 1,030 typed for 10,300 (L5). */
+    public static boolean unusual(BigDecimal last, BigDecimal rate) {
+        return rate.subtract(last).abs().multiply(BigDecimal.TEN).compareTo(last) > 0;
     }
 
     /** Refuses with RATE_MISSING when nobody has entered a rate today. An earlier day's rate is never used. */

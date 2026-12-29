@@ -112,6 +112,22 @@ class ItemController {
         });
     }
 
+    @RequiresRole({Role.OWNER, Role.STAFF})
+    @PostMapping("/{itemId}/complete")
+    ResponseEntity<String> complete(@PathVariable UUID id, @PathVariable UUID itemId,
+            @RequestHeader(name = RequestKey.HEADER, required = false) String key, @RequestBody JsonNode body,
+            @AuthenticationPrincipal Principal person) {
+        return once(id, itemId, "complete", key, body, person, orders::complete);
+    }
+
+    @RequiresRole(Role.OWNER)
+    @PostMapping("/{itemId}/reprice")
+    ResponseEntity<String> reprice(@PathVariable UUID id, @PathVariable UUID itemId,
+            @RequestHeader(name = RequestKey.HEADER, required = false) String key, @RequestBody JsonNode body,
+            @AuthenticationPrincipal Principal person) {
+        return once(id, itemId, "reprice", key, body, person, orders::reprice);
+    }
+
     private static String route(UUID id, UUID itemId, String call) {
         return "POST /orders/" + id + "/items/" + itemId + "/" + call;
     }
