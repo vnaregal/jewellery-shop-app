@@ -69,6 +69,31 @@ abstract class BillingTest extends OrderTest {
         return read(order);
     }
 
+    protected Response cancelBill(JsonNode bill) {
+        return cancelBill(UUID.fromString(text(bill, "id")));
+    }
+
+    /** By the owner. */
+    protected Response cancelBill(UUID bill) {
+        return saveNew(INVOICES + "/" + bill + "/cancel", shop.owner(), fields("reason", "Wrong weight"));
+    }
+
+    /** With the version the order has now. */
+    protected Response deliver(JsonNode order, String token, Object... more) {
+        var body = body(read(order).path("version").asInt(), "recipient", "Asha, her sister");
+        body.putAll(fields(more));
+        return saveNew(path(order) + "/deliver", token, body);
+    }
+
+    /** Finished, billed, paid by UPI and handed over. */
+    protected JsonNode sold() {
+        JsonNode order = finished();
+        billed(order, "123534.00");
+        paid(order, "UPI", "123534");
+        done(deliver(order, staff.token()), 200);
+        return order;
+    }
+
     protected String due(JsonNode order) {
         return text(read(order), "balance", "due");
     }

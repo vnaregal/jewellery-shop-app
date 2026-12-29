@@ -58,6 +58,9 @@ class OtherShopTest extends HttpTest {
         out.put("POST /orders/{id}/items/{itemId}/estimates", new Try(itemPath(booked(1)) + "/estimates", body(1, "grossWeight", "11")));
         out.put("POST /orders/{id}/items/{itemId}/cancel", new Try(itemPath(booked(2)) + "/cancel", body(1, "reason", "No")));
         out.put("POST /invoices/{id}/cancel", new Try("/invoices/" + billed() + "/cancel", fields("reason", "Wrong")));
+        String handedOver = db.sql("select job_id from invoice where id = cast(:i as uuid)").param("i", billed())
+                .query(String.class).single();
+        out.put("POST /orders/{id}/deliver", new Try("/orders/" + handedOver + "/deliver", body(2, "recipient", "Asha", "approveCredit", true)));
         out.put("GET /invoices/{id}", new Try("/invoices/" + billed(), null));
         // After the calls that add items, which need an active type and carat.
         out.put("PATCH /settings/carats/{id}", new Try("/settings/carats/" + first("carat"), body(0, "active", false)));

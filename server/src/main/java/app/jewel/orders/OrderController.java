@@ -1,5 +1,6 @@
 package app.jewel.orders;
 
+import app.jewel.orders.internal.Handover;
 import app.jewel.orders.internal.OrderFilters;
 import app.jewel.orders.internal.OrderList;
 import app.jewel.orders.internal.OrderReader;
@@ -35,28 +36,30 @@ class OrderController {
 
     private final TenantTx tenantTx;
     private final Orders orders;
+    private final Handover handover;
     private final OrderReader reader;
     private final OrderList list;
     private final OncePerKey once;
 
-    OrderController(TenantTx tenantTx, Orders orders, OrderReader reader, OrderList list, OncePerKey once) {
+    OrderController(TenantTx tenantTx, Orders orders, Handover handover, OrderReader reader, OrderList list, OncePerKey once) {
         this.tenantTx = tenantTx;
         this.orders = orders;
+        this.handover = handover;
         this.reader = reader;
         this.list = list;
         this.once = once;
     }
 
-    /** Newest first. {@code overdue=false} is the same as leaving it out. */
+    /** Newest first. {@code overdue=false} is the same as leaving it out, and so is {@code billNeeded=false}. */
     @RequiresRole({Role.OWNER, Role.STAFF})
     @GetMapping
     Page<OrderRow> list(@RequestParam(required = false) String status, @RequestParam(defaultValue = "false") boolean overdue,
-            @RequestParam(required = false) UUID goldsmithId, @RequestParam(required = false) Integer limit,
+            @RequestParam(defaultValue = "false") boolean billNeeded, @RequestParam(required = false) UUID goldsmithId, @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String cursor, @AuthenticationPrincipal Principal person) {
         int size = Cursor.limit(limit);
         String wanted = OrderFilters.orderStatus(status);
         return tenantTx.run(person.tenantId(),
-                tx -> list.page(tx, person, wanted, overdue, goldsmithId, cursor, size));
+                tx -> list.page(tx, person, wanted, overdue, billNeeded, goldsmithId, cursor, size));
     }
 
     @RequiresRole({Role.OWNER, Role.STAFF})
@@ -94,6 +97,18 @@ class OrderController {
         return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
                 "POST /orders/" + id + "/cancel", body, 200, () -> {
                     orders.cancelOrder(tx, person, id, f);
+                    return reader.read(tx, id);
+                }));
+    }
+
+    @RequiresRole({Role.OWNER, Role.STAFF})
+    @PostMapping("/{id}/deliver")
+    ResponseEntity<String> deliver(@PathVariable UUID id, @RequestHeader(name = RequestKey.HEADER, required = false) String key,
+            @RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
+        Fields f = Fields.of(body);
+        return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
+                "POST /orders/" + id + "/deliver", body, 200, () -> {
+                    handover.deliver(tx, person, id, f);
                     return reader.read(tx, id);
                 }));
     }

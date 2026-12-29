@@ -56,7 +56,11 @@ public class Orders {
     private static final String BOOKED = "BOOKED";
     private static final String IN_PROGRESS = "IN_PROGRESS";
     private static final String READY = "READY";
+    private static final String DELIVERED = "DELIVERED";
     private static final String CANCELLED = "CANCELLED";
+
+    /** When an item may be changed: while the order is being made, and for some calls also earlier or later. */
+    private enum When { BOOKED_ONLY, ALSO_DELIVERED, ALWAYS }
 
     private final Jobs jobs;
     private final Bills bills;
@@ -256,7 +260,7 @@ public class Orders {
 
     /** Notes, date and hallmark code. None of them can change the price. */
     public void changeDetails(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
-        changeItem(tx, person, orderId, itemId, f, true, (open, now) -> {
+        changeItem(tx, person, orderId, itemId, f, When.ALWAYS, (open, now) -> {
             Item next = now.withDetails(ItemReader.description(f, now), ItemReader.designNotes(f, now),
                     ItemReader.promisedOn(f, now), ItemReader.huid(f, now));
             f.check();
@@ -267,7 +271,7 @@ public class Orders {
 
     /** Another estimate at the locked rate. The earlier ones stay. */
     public void estimate(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
-        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+        changeItem(tx, person, orderId, itemId, f, When.BOOKED_ONLY, (open, now) -> {
             if (now.ready()) {
                 throw stepNotAllowed();
             }
@@ -300,7 +304,7 @@ public class Orders {
     }
 
     public void cancelItem(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
-        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+        changeItem(tx, person, orderId, itemId, f, When.BOOKED_ONLY, (open, now) -> {
             String reason = neededReason(f);
             if (open.active().size() == 1) {
                 throw new ApiException(409, "LAST_ITEM");
@@ -353,7 +357,7 @@ public class Orders {
      * order's status and total from all its items. The version of the order goes up only when one of these two changes,
      * and with every change of a draft, which is also saved as a whole.
      */
-    private void changeItem(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f, boolean alsoInDraft,
+    private void changeItem(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f, When when,
             ItemChange change) {
         int version = f.version();
         f.check();
@@ -363,7 +367,12 @@ public class Orders {
         bills.requireNone(tx, orderId);
         requireVersion(version, now.version());
         boolean draft = open.job.status().equals(DRAFT);
-        if (!draft || !alsoInDraft) {
+        boolean delivered = open.job.status().equals(DELIVERED);
+        if (delivered && (when == When.ALSO_DELIVERED || when == When.ALWAYS)) {
+            if (person.role() != Role.OWNER) {
+                throw new ApiException(403, "OWNER_ONLY"); // the customer has the ornament and the old bill
+            }
+        } else if (!draft || when != When.ALWAYS) {
             requireStatus(open.job, BOOKED, IN_PROGRESS, READY);
         }
         if (now.cancelled()) {
@@ -386,7 +395,7 @@ public class Orders {
 
     /** Sets the status and total of a booked order from its items. */
     private void settle(JdbcClient tx, Principal person, Open open) {
-        String status = Steps.orderAfter(open.items.stream().map(Item::status).toList(), open.job.status());
+        String status = open.job.status().equals(DELIVERED) ? DELIVERED : Steps.orderAfter(open.items.stream().map(Item::status).toList(), open.job.status());
         BigDecimal total = calculations.total(open.active().stream().map(open::price).toList());
         if (status.equals(open.job.status()) && total.compareTo(open.job.estimateTotal()) == 0) {
             return;
@@ -401,7 +410,7 @@ public class Orders {
 
     /** {@code goldsmithId} null takes the item back. Whoever had it loses it in the same moment. */
     public void assign(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
-        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+        changeItem(tx, person, orderId, itemId, f, When.BOOKED_ONLY, (open, now) -> {
             UUID next = f.id("goldsmithId", null, Need.OPTIONAL);
             if (!f.sent("goldsmithId")) {
                 f.invalid("goldsmithId");
@@ -432,7 +441,7 @@ public class Orders {
 
     /** A step, a note, or both. Goldsmiths may do this only for an item they have now. */
     public void progress(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
-        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+        changeItem(tx, person, orderId, itemId, f, When.BOOKED_ONLY, (open, now) -> {
             String next = f.matching("newStatus", null, STATUS, Need.OPTIONAL);
             String note = f.address("note", null, 1000, Need.OPTIONAL);
             f.check();
@@ -461,7 +470,7 @@ public class Orders {
 
     /** The price of the finished ornament at the locked rate. Doing it again corrects it. */
     public void complete(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
-        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+        changeItem(tx, person, orderId, itemId, f, When.ALSO_DELIVERED, (open, now) -> {
             if (!Steps.item(now.status(), READY, person.role())) {
                 throw stepNotAllowed();
             }
@@ -494,7 +503,7 @@ public class Orders {
 
     /** The owner changes the locked rate. The day it was first locked, and the rate of that day, stay on record. */
     public void reprice(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
-        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+        changeItem(tx, person, orderId, itemId, f, When.BOOKED_ONLY, (open, now) -> {
             BigDecimal rate = f.decimal("newRate", null, 12, 2, Need.REQUIRED);
             if (rate != null && rate.signum() == 0) {
                 f.invalid("newRate");

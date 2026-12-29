@@ -6,7 +6,7 @@ import java.util.List;
 /** Statuses that a list can be filtered by. */
 public final class OrderFilters {
 
-    static final List<String> ORDER = List.of("DRAFT", "BOOKED", "IN_PROGRESS", "READY", "CANCELLED");
+    static final List<String> ORDER = List.of("DRAFT", "BOOKED", "IN_PROGRESS", "READY", "DELIVERED", "CANCELLED");
     static final List<String> ITEM = List.of("PENDING", "IN_PROGRESS", "QUALITY_CHECK", "READY", "CANCELLED");
 
     private OrderFilters() {

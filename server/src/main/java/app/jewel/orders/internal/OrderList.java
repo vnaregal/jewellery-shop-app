@@ -1,5 +1,6 @@
 package app.jewel.orders.internal;
 
+import app.jewel.billing.Bills;
 import app.jewel.customers.Customers;
 import app.jewel.jobs.Job;
 import app.jewel.jobs.Jobs;
@@ -27,13 +28,15 @@ public class OrderList {
     private static final Set<String> BEING_MADE = Set.of("BOOKED", "IN_PROGRESS");
 
     private final Jobs jobs;
+    private final Bills bills;
     private final ItemStore items;
     private final Work work;
     private final Customers customers;
     private final ShopDay days;
 
-    OrderList(Jobs jobs, ItemStore items, Work work, Customers customers, ShopDay days) {
+    OrderList(Jobs jobs, Bills bills, ItemStore items, Work work, Customers customers, ShopDay days) {
         this.jobs = jobs;
+        this.bills = bills;
         this.items = items;
         this.work = work;
         this.customers = customers;
@@ -41,7 +44,7 @@ public class OrderList {
     }
 
     /** Newest first. {@code status} and {@code goldsmithId} may be null. */
-    public Page<OrderRow> page(JdbcClient tx, Principal person, String status, boolean overdue, UUID goldsmithId,
+    public Page<OrderRow> page(JdbcClient tx, Principal person, String status, boolean overdue, boolean billNeeded, UUID goldsmithId,
             String cursor, int limit) {
         Jobs.After after = Cursor.read(cursor, 2, p -> new Jobs.After(Instant.parse(p.get(0)), UUID.fromString(p.get(1))));
         LocalDate today = days.today(tx, person.tenantId());
@@ -50,6 +53,12 @@ public class OrderList {
         if (overdue) {
             statuses.retainAll(BEING_MADE);
             only = items.jobsWithLateItems(tx, today);
+        }
+        Set<UUID> toBill = bills.toBillAgain(tx);
+        if (billNeeded) {
+            statuses.retainAll(Set.of("DELIVERED"));
+            only = only == null ? new HashSet<>(toBill) : only;
+            only.retainAll(toBill);
         }
         if (goldsmithId != null) {
             Set<UUID> theirs = items.jobsOf(tx, work.itemsOf(tx, goldsmithId));
@@ -60,10 +69,10 @@ public class OrderList {
         }
         Page<Job> page = Page.of(jobs.newest(tx, Orders.TYPE, statuses, only, after, limit + 1), limit,
                 j -> Cursor.write(j.createdAt().toString(), j.id().toString()));
-        return new Page<>(rows(tx, page.items(), today), page.nextCursor());
+        return new Page<>(rows(tx, page.items(), today, toBill), page.nextCursor());
     }
 
-    private List<OrderRow> rows(JdbcClient tx, List<Job> shown, LocalDate today) {
+    private List<OrderRow> rows(JdbcClient tx, List<Job> shown, LocalDate today, Set<UUID> toBill) {
         Map<UUID, List<Item>> itemsOf = items.ofJobs(tx, shown.stream().map(Job::id).toList()).stream()
                 .filter(i -> !i.removed()).collect(Collectors.groupingBy(Item::jobId));
         Map<UUID, String> names = customers.names(tx, shown.stream().map(Job::customerId).collect(Collectors.toSet()));
@@ -73,7 +82,8 @@ public class OrderList {
                     .filter(Objects::nonNull).min(LocalDate::compareTo).orElse(null);
             return new OrderRow(j.id(), j.number(), j.status(), j.customerId(), names.get(j.customerId()), j.estimateTotal(),
                     j.bookedAt() != null, its.size(), next,
-                    BEING_MADE.contains(j.status()) && next != null && next.isBefore(today), j.createdAt());
+                    BEING_MADE.contains(j.status()) && next != null && next.isBefore(today),
+                    j.status().equals("DELIVERED") && toBill.contains(j.id()), j.createdAt());
         }).toList();
     }
 }

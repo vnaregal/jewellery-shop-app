@@ -2,8 +2,10 @@ package app.jewel.orders.internal;
 
 import app.jewel.jobs.PriceView;
 import app.jewel.billing.Bills;
+import app.jewel.billing.Bills.Active;
 import app.jewel.customers.Customers;
 import app.jewel.jobs.Calculations;
+import app.jewel.jobs.Delivery;
 import app.jewel.jobs.Job;
 import app.jewel.jobs.Jobs;
 import app.jewel.jobs.Jobs.Step;
@@ -53,6 +55,11 @@ public class OrderReader {
         this.lists = lists;
     }
 
+    private static OrderView.Delivery delivery(Delivery d, Map<UUID, String> names) {
+        return d == null ? null : new OrderView.Delivery(d.recipient(), d.creditAmount(),
+                d.creditApprovedBy() == null ? null : names.get(d.creditApprovedBy()), names.get(d.by()), d.at());
+    }
+
     public OrderView read(JdbcClient tx, UUID orderId) {
         Job job = jobs.find(tx, Orders.TYPE, orderId).orElseThrow(ApiException::notFound);
         List<Item> shown = items.ofJob(tx, orderId).stream().filter(i -> !i.removed()).toList();
@@ -65,7 +72,13 @@ public class OrderReader {
         Set<UUID> people = new HashSet<>(goldsmiths.values());
         versions.forEach(v -> people.add(v.by()));
         steps.forEach(s -> people.add(s.by()));
+        Delivery handedOver = jobs.delivery(tx, orderId).orElse(null);
+        if (handedOver != null) {
+            people.add(handedOver.by());
+            people.add(handedOver.creditApprovedBy());
+        }
         Map<UUID, String> names = members.names(tx, people);
+        Active bill = bills.active(tx, orderId).orElse(null);
         Map<UUID, OrnamentType> types = lists.types(tx);
         Map<UUID, Carat> carats = lists.carats(tx);
 
@@ -84,8 +97,8 @@ public class OrderReader {
         return new OrderView(job.id(), job.number(), job.status(), job.version(), job.customerId(),
                 customers.names(tx, List.of(job.customerId())).get(job.customerId()), job.businessDate(), job.bookedAt(),
                 job.bookedAt() != null, job.statusReason(), views, jobs.balance(tx, orderId),
-                job.retained(), bills.active(tx, orderId)
-                        .map(b -> new OrderView.Bill(b.id(), b.number(), b.date(), b.total())).orElse(null),
+                job.retained(), bill == null ? null : new OrderView.Bill(bill.id(), bill.number(), bill.date(), bill.total()),
+                bill == null && job.status().equals("DELIVERED"), delivery(handedOver, names),
                 steps.stream().filter(s -> s.itemId() == null || itemIds.contains(s.itemId()))
                         .map(s -> new Event(s.itemId(), s.oldStatus(), s.newStatus(), s.note(), names.get(s.by()), s.at()))
                         .toList());
