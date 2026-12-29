@@ -82,8 +82,24 @@ public class Payments {
     }
 
     /** What came in and was not given back. */
-    BigDecimal net(JdbcClient tx, UUID jobId) {
+    public BigDecimal net(JdbcClient tx, UUID jobId) {
         return jobs.balance(tx, jobId).netPayments();
+    }
+
+    /** The owner decides how much goes back (FR-ORD-15). What is refunded is taken from the newest payments first. */
+    public BigDecimal settleCancelled(JdbcClient tx, Principal person, Job job, Fields f, String reason) {
+        BigDecimal back = f.decimal("refundAmount", null, 12, 2, Need.REQUIRED);
+        BigDecimal kept = f.decimal("keepAmount", null, 12, 2, Need.REQUIRED);
+        Money method = back == null || back.signum() == 0 ? null : f.choice("refundMethod", null, Money.class);
+        if (back != null && kept != null && back.add(kept).compareTo(net(tx, job.id())) != 0) {
+            f.invalid("refundAmount");
+            f.invalid("keepAmount");
+        }
+        f.check();
+        if (method != null) {
+            refund(tx, person, job, null, back, method.name(), reason);
+        }
+        return kept;
     }
 
     /** Gives back what is owed to the customer, beginning with this payment. */

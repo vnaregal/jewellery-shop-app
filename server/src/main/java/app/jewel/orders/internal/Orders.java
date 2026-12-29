@@ -4,6 +4,7 @@ import app.jewel.jobs.PriceView;
 import app.jewel.audit.Audit;
 import app.jewel.billing.Bills;
 import app.jewel.billing.DocType;
+import app.jewel.billing.JobMoney;
 import app.jewel.billing.Numbering;
 import app.jewel.customers.Customers;
 import app.jewel.jobs.Calculations;
@@ -64,6 +65,7 @@ public class Orders {
 
     private final Jobs jobs;
     private final Bills bills;
+    private final JobMoney money;
     private final ItemStore store;
     private final Calculations calculations;
     private final ChargeRules rules;
@@ -79,10 +81,11 @@ public class Orders {
     private final Clock clock;
     private final Numbering numbering = new Numbering();
 
-    Orders(Jobs jobs, Bills bills, ItemStore store, Calculations calculations, ChargeRules rules, ShopLists lists, Rates rates,
+    Orders(Jobs jobs, Bills bills, JobMoney money, ItemStore store, Calculations calculations, ChargeRules rules, ShopLists lists, Rates rates,
             ItemTax tax, Customers customers, StartWork startWork, Work work, Members members, ShopDay days, Audit audit, Clock clock) {
         this.jobs = jobs;
         this.bills = bills;
+        this.money = money;
         this.store = store;
         this.calculations = calculations;
         this.rules = rules;
@@ -317,7 +320,7 @@ public class Orders {
         });
     }
 
-    /** From a draft up to the moment before it is handed over. */
+    /** From a draft up to the moment before it is handed over. Once money was received, the owner decides what happens to it. */
     public void cancelOrder(JdbcClient tx, Principal person, UUID orderId, Fields f) {
         int version = f.version();
         String reason = neededReason(f);
@@ -325,17 +328,25 @@ public class Orders {
         requireVersion(version, open.job.version());
         requireStatus(open.job, DRAFT, BOOKED, IN_PROGRESS, READY);
         bills.requireNone(tx, orderId);
+        BigDecimal received = money.net(tx, orderId);
+        BigDecimal kept = new BigDecimal("0.00");
+        if (received.signum() != 0) {
+            if (person.role() != Role.OWNER) {
+                throw new ApiException(403, "OWNER_ONLY");
+            }
+            kept = money.settleCancelled(tx, person, open.job, f, reason);
+        }
         for (Item i : open.active()) {
             change(tx, i, i.cancelledWith(reason));
             jobs.step(tx, person.tenantId(), orderId, i.id(), i.status(), CANCELLED, null, person.membershipId());
         }
         work.endAll(tx, orderId);
         BigDecimal nothing = new BigDecimal("0.00");
-        jobs.save(tx, open.job.closed(CANCELLED, reason, clock.instant()).withTotal(nothing));
+        jobs.save(tx, open.job.closed(CANCELLED, reason, clock.instant()).withTotal(nothing).withRetained(kept));
         jobs.step(tx, person.tenantId(), orderId, null, open.job.status(), CANCELLED, null, person.membershipId());
         audit.record(tx, person.tenantId(), person.membershipId(), "ORDER_CANCELLED", "job", orderId,
                 Map.of("status", open.job.status(), "total", open.job.estimateTotal()),
-                Map.of("status", CANCELLED, "total", nothing), reason);
+                Map.of("status", CANCELLED, "total", nothing, "refunded", received.subtract(kept), "kept", kept), reason);
     }
 
     private static String neededReason(Fields f) {

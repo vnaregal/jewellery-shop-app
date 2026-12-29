@@ -997,7 +997,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/Cancelling" }
+            schema: { $ref: "#/components/schemas/OrderCancelling" }
             example: {"version":2,"reason":"Bought elsewhere"}
       responses:
         "200":
@@ -2602,6 +2602,18 @@ components:
       properties:
         version: { $ref: "#/components/schemas/Version" }
         expectedTotal: { $ref: "#/components/schemas/MoneyTyped" }
+
+    OrderCancelling:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      description: "Once money was received, only the owner can cancel, and `refundAmount` and `keepAmount` must make up all of it."
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        refundAmount: { type: string }
+        keepAmount: { type: string }
+        refundMethod: { enum: [CASH, UPI, CARD, BANK] }
 
     Cancelling:
       type: object
