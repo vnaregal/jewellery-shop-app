@@ -1,0 +1,57 @@
+package app.jewel.billing;
+
+import app.jewel.orders.OrderTest;
+import java.util.UUID;
+import tools.jackson.databind.JsonNode;
+
+/** The shop of {@link OrderTest}, with calls for money. */
+abstract class BillingTest extends OrderTest {
+
+    protected static final String PAYMENTS = API + "/payments";
+    protected static final String OLD_GOLD = API + "/old-gold";
+    protected static final String PAN = "QWXYZ1234K";
+
+    /** Taken by staff, with a new key. */
+    protected Response pay(JsonNode order, String method, String amount, Object... more) {
+        var body = fields("jobId", text(order, "id"), "method", method, "amount", amount);
+        body.putAll(fields(more));
+        return saveNew(PAYMENTS, staff.token(), body);
+    }
+
+    protected JsonNode paid(JsonNode order, String method, String amount, Object... more) {
+        Response r = pay(order, method, amount, more);
+        done(r, 201);
+        return r.json();
+    }
+
+    /** The old bangle of the SRS, worth 48000 at 10000. */
+    protected Response gold(JsonNode order, String token, Object... more) {
+        var body = fields("jobId", text(order, "id"), "caratId", carat("22K").toString(), "description", "Old bangle, worn",
+                "grossWeight", "5.200", "deductionWeight", "0.200", "lossPercent", "4");
+        body.putAll(fields(more));
+        return saveNew(OLD_GOLD, token, body);
+    }
+
+    protected JsonNode booked() {
+        return book(draft(item()));
+    }
+
+    /** The chain of the SRS, booked and finished at 10.900 g: 123534.00. */
+    protected JsonNode finished() {
+        JsonNode order = booked();
+        done(change(order, 0, "/progress", staff.token(), "newStatus", "IN_PROGRESS"), 200);
+        done(change(read(order), 0, "/progress", staff.token(), "newStatus", "QUALITY_CHECK"), 200);
+        done(change(read(order), 0, "/complete", staff.token(), "grossWeight", "10.900"), 200);
+        return read(order);
+    }
+
+    protected String due(JsonNode order) {
+        return text(read(order), "balance", "due");
+    }
+
+    /** What was stored for one payment. */
+    protected String column(JsonNode payment, String column) {
+        return db.sql("select " + column + "::text from payment where id = :id")
+                .param("id", UUID.fromString(text(payment, "payment", "id"))).query(String.class).optional().orElse(null);
+    }
+}

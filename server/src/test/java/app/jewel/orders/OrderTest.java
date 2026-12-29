@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
  * A registered shop with 3% GST on every part, 22K at 10000 today, and one ornament type "Chain" that usually has 8%
  * wastage and a making rate of 500. An owner, a staff member and a goldsmith are signed in.
  */
-abstract class OrderTest extends HttpTest {
+public abstract class OrderTest extends HttpTest {
 
     protected static final String API = "/api/v1";
     protected static final String ORDERS = API + "/orders";

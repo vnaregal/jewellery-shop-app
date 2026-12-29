@@ -49,7 +49,8 @@ class RolesTest extends HttpTest {
                 "PATCH /orders/{id}/items/{itemId}",
                 "POST /orders/{id}/items/{itemId}/estimates",
                 "POST /orders/{id}/items/{itemId}/cancel",
-                "POST /orders/{id}/confirm");
+                "POST /orders/{id}/confirm",
+                "GET /payments", "POST /payments", "GET /old-gold", "POST /old-gold");
         allow(Set.of("GOLDSMITH"), "GET /jobs/assigned", "GET /jobs/assigned/{itemId}");
         allow(Set.of("OWNER", "STAFF", "GOLDSMITH"), "POST /orders/{id}/items/{itemId}/progress");
     }

@@ -21,7 +21,8 @@ class OtherShopTest extends HttpTest {
     private static final String API = "/api/v1";
     private static final List<String> TABLES =
             List.of("carat", "category", "membership", "customer", "daily_rate", "shop_settings", "audit_log",
-                    "job", "order_item", "price_calculation", "estimate_version", "assignment", "progress_event", "request_key");
+                    "job", "order_item", "price_calculation", "estimate_version", "assignment", "progress_event", "payment", "old_gold", "invoice",
+                    "invoice_line", "delivery", "request_key");
 
     /** One call: its real path, and a body that is good for the row in it. */
     private record Try(String path, Map<String, Object> body) {
@@ -152,6 +153,15 @@ class OtherShopTest extends HttpTest {
         });
         refused(call("POST", API + "/rates", mine.owner(),
                 Map.of("caratId", first("carat").toString(), "rate", "10000")), 404, "NOT_FOUND");
+        assertThat(everything(theirs.id())).isEqualTo(before);
+        String theirJob = path(booked(1)).substring("/orders/".length());
+        before = everything(theirs.id());
+        Map<String, Map<String, Object>> withAJob = Map.of(
+                "/payments", fields("jobId", theirJob, "method", "CASH", "amount", "1"),
+                "/old-gold", fields("jobId", theirJob, "caratId", first("carat").toString(), "description", "Bangle", "grossWeight", "1"));
+        withAJob.forEach((path, body) ->
+                refused(save(API + path, mine.owner(), UUID.randomUUID(), body), 404, "NOT_FOUND"));
+        assertThat(call("GET", API + "/payments?jobId=" + theirJob, mine.owner(), null).json().path("items")).isEmpty();
         assertThat(call("GET", API + "/rates?carat=" + first("carat"), mine.owner(), null).json().path("items")).isEmpty();
         assertThat(everything(theirs.id())).isEqualTo(before);
         assertThat(everything(mine.id())).isEqualTo(mineBefore);

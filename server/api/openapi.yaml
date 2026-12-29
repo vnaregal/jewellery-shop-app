@@ -1311,6 +1311,108 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /payments:
+    get:
+      operationId: listPayments
+      summary: Payments, newest first
+      description: With old gold, refunds and reversals.
+      parameters:
+        - { name: jobId, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: method, in: query, schema: { enum: [CASH, UPI, CARD, BANK, OLD_GOLD] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, description: The nextCursor of the page before., schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentPage" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","jobNumber":"ORD-1001","customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","number":"RCP/26-27/0001","kind":"RECEIPT","method":"CASH","amount":"20000.00","direction":1,"reference":null,"originalId":null,"reason":null,"reversed":false,"businessDate":"2026-12-29","by":"Suma","at":"2026-12-29T05:12:05Z"}],"nextCursor":null}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      operationId: takePayment
+      summary: Take a payment
+      description: MORE_THAN_DUE, CASH_LIMIT and PAN_NEEDED say with `canAcknowledge` whether the person may go on. Then send the same again with these codes in `acknowledge`.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentNew" }
+            example: {"jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","method":"CASH","amount":"20000"}
+      responses:
+        "201":
+          description: The receipt and what is left to pay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentTaken" }
+              example: {"payment":{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","jobNumber":"ORD-1001","customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","number":"RCP/26-27/0001","kind":"RECEIPT","method":"CASH","amount":"20000.00","direction":1,"reference":null,"originalId":null,"reason":null,"reversed":false,"businessDate":"2026-12-29","by":"Suma","at":"2026-12-29T05:12:05Z"},"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"20000.00","due":"98862.00"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /old-gold:
+    get:
+      operationId: listOldGold
+      summary: Old gold received, newest first
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: caratId, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, description: The nextCursor of the page before., schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OldGoldPage" }
+              example: {"items":[{"paymentId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","jobNumber":"ORD-1001","customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","number":"RCP/26-27/0002","businessDate":"2026-12-29","description":"Old bangle, worn","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","grossWeight":"5.200","deductionWeight":"0.200","netWeight":"5.000","lossPercent":"4.00","payableWeight":"4.800","dayRate":"10000.00","rate":"10000.00","rateReason":null,"value":"48000.00","givenBack":false}],"nextCursor":null}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    post:
+      operationId: takeOldGold
+      summary: Take old gold as a payment
+      description: The value uses today's rate of the tested carat. Only the owner may send another `rate`, with a reason. More than 10% away gives `RATE_UNUSUAL` until it is confirmed.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OldGoldNew" }
+            example: {"jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","description":"Old bangle, worn","grossWeight":"5.200","deductionWeight":"0.200","lossPercent":"4"}
+      responses:
+        "201":
+          description: The receipt and what is left to pay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OldGoldTaken" }
+              example: {"paymentId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","jobId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","jobNumber":"ORD-1001","customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","number":"RCP/26-27/0002","businessDate":"2026-12-29","description":"Old bangle, worn","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","grossWeight":"5.200","deductionWeight":"0.200","netWeight":"5.000","lossPercent":"4.00","payableWeight":"4.800","dayRate":"10000.00","rate":"10000.00","rateReason":null,"value":"48000.00","givenBack":false,"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"68000.00","due":"50862.00"}}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -1376,6 +1478,12 @@ components:
               value: {"code":"NOTE_NEEDED","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             DISCOUNT_TOO_HIGH:
               value: {"code":"DISCOUNT_TOO_HIGH","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            MORE_THAN_DUE:
+              value: {"code":"MORE_THAN_DUE","status":422,"params":{"due":"98862.00","canAcknowledge":true},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            CASH_LIMIT:
+              value: {"code":"CASH_LIMIT","status":422,"params":{"limit":"200000.00","total":"210000.00","canAcknowledge":false},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            PAN_NEEDED:
+              value: {"code":"PAN_NEEDED","status":422,"params":{"limit":"200000.00","canAcknowledge":true},"fields":{},"requestId":"4f1c9a7be02d5836"}
             RATE_UNUSUAL:
               value: {"code":"RATE_UNUSUAL","status":422,"params":{"lastRate":"10000.00"},"fields":{},"requestId":"4f1c9a7be02d5836"}
     TooLarge:
@@ -1494,6 +1602,9 @@ components:
             - NOTE_NEEDED
             - DISCOUNT_TOO_HIGH
             - RATE_UNUSUAL
+            - MORE_THAN_DUE
+            - CASH_LIMIT
+            - PAN_NEEDED
             - TOO_MANY_REQUESTS
             - SMS_UNAVAILABLE
             - UNEXPECTED
@@ -1508,6 +1619,8 @@ components:
             userId: { type: string, format: uuid }
             active: { type: boolean }
             owners: { type: array, items: { $ref: "#/components/schemas/Match" } }
+            canAcknowledge: { type: boolean, description: The person may go on by sending this code in `acknowledge`. }
+            due: { $ref: "#/components/schemas/SignedMoney" }
             lastRate: { $ref: "#/components/schemas/Money" }
             limit: { $ref: "#/components/schemas/Money" }
             carats: { type: array, items: { type: string }, minItems: 1 }
@@ -2184,15 +2297,7 @@ components:
         rateLocked: { type: boolean }
         cancelReason: { type: [string, "null"] }
         items: { type: array, items: { $ref: "#/components/schemas/OrderItem" } }
-        balance:
-          type: object
-          additionalProperties: false
-          required: [estimated, billTotal, netPayments, due]
-          properties:
-            estimated: { type: boolean, description: True until there is a bill. }
-            billTotal: { $ref: "#/components/schemas/Money" }
-            netPayments: { type: string }
-            due: { type: string }
+        balance: { $ref: "#/components/schemas/Balance" }
         events: { type: array, description: Oldest first., items: { $ref: "#/components/schemas/OrderEvent" } }
 
     OrderEvent:
@@ -2442,6 +2547,149 @@ components:
         nextPromisedOn: { type: [string, "null"], format: date, description: The earliest date of an item that is not finished. }
         overdue: { type: boolean }
         createdAt: { type: string, format: date-time }
+
+    PaymentNew:
+      type: object
+      additionalProperties: false
+      required: [jobId, method, amount]
+      properties:
+        jobId: { type: string, format: uuid }
+        method: { enum: [CASH, UPI, CARD, BANK] }
+        amount: { type: string, description: "Rupees, more than 0, with at most two decimals." }
+        reference: { type: [string, "null"], maxLength: 100, description: "For example the UPI transaction number." }
+        payerPan: { type: [string, "null"], description: Kept with this payment only and never shown again. }
+        acknowledge: { type: array, items: { enum: [MORE_THAN_DUE, CASH_LIMIT, PAN_NEEDED] } }
+
+    Payment:
+      type: object
+      additionalProperties: false
+      description: "One entry. Entries are never changed: a mistake gets a REVERSAL that points to it."
+      required: [id, jobId, jobNumber, customerId, customerName, number, kind, method, amount, direction, reference, originalId, reason, reversed, businessDate, by, at]
+      properties:
+        id: { type: string, format: uuid }
+        jobId: { type: string, format: uuid }
+        jobNumber: { type: string }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        number: { type: string }
+        kind: { enum: [RECEIPT, REFUND, REVERSAL] }
+        method: { enum: [CASH, UPI, CARD, BANK, OLD_GOLD] }
+        amount: { $ref: "#/components/schemas/Money" }
+        direction: { enum: [1, -1], description: 1 is money received and -1 money given back. }
+        reference: { type: [string, "null"] }
+        originalId: { type: [string, "null"], format: uuid, description: The payment that a refund or reversal belongs to. }
+        reason: { type: [string, "null"] }
+        reversed: { type: boolean, description: True when a later entry cancels this one. }
+        businessDate: { type: string, format: date }
+        by: { type: string }
+        at: { type: string, format: date-time }
+
+    PaymentTaken:
+      type: object
+      additionalProperties: false
+      required: [payment, balance]
+      properties:
+        payment: { $ref: "#/components/schemas/Payment" }
+        balance: { $ref: "#/components/schemas/Balance" }
+
+    PaymentPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Payment" } }
+        nextCursor: { type: [string, "null"] }
+
+    Balance:
+      type: object
+      additionalProperties: false
+      required: [estimated, billTotal, netPayments, due]
+      properties:
+        estimated: { type: boolean, description: True until there is a bill. }
+        billTotal: { $ref: "#/components/schemas/Money" }
+        netPayments: { $ref: "#/components/schemas/SignedMoney" }
+        due: { $ref: "#/components/schemas/SignedMoney" }
+
+    SignedMoney:
+      type: string
+      pattern: "^-?[0-9]{1,13}\\.[0-9]{2}$"
+      description: "Rupees with two decimals. A balance below zero is money owed to the customer."
+
+    OldGoldNew:
+      type: object
+      additionalProperties: false
+      required: [jobId, caratId, description, grossWeight]
+      properties:
+        jobId: { type: string, format: uuid }
+        caratId: { type: string, format: uuid, description: The tested carat. }
+        description: { type: string, minLength: 1, maxLength: 200 }
+        grossWeight: { type: string, description: "Grams, with at most three decimals." }
+        deductionWeight: { type: string, default: "0" }
+        lossPercent: { type: string, default: "0", description: "Melting loss, 0 to 100." }
+        rate: { type: [string, "null"], description: Owner only. }
+        rateReason: { type: [string, "null"], maxLength: 500 }
+        confirmBigChange: { type: boolean, default: false }
+
+    OldGold:
+      type: object
+      additionalProperties: false
+      required: [paymentId, jobId, jobNumber, customerId, customerName, number, businessDate, description, caratId, carat, grossWeight, deductionWeight, netWeight, lossPercent, payableWeight, dayRate, rate, rateReason, value, givenBack]
+      properties:
+        paymentId: { type: string, format: uuid }
+        jobId: { type: string, format: uuid }
+        jobNumber: { type: string }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        number: { type: string }
+        businessDate: { type: string, format: date }
+        description: { type: string }
+        caratId: { type: string, format: uuid }
+        carat: { type: string }
+        grossWeight: { type: string }
+        deductionWeight: { type: string }
+        netWeight: { type: string }
+        lossPercent: { type: string }
+        payableWeight: { type: string }
+        dayRate: { $ref: "#/components/schemas/Money" }
+        rate: { $ref: "#/components/schemas/Money" }
+        rateReason: { type: [string, "null"] }
+        value: { $ref: "#/components/schemas/Money" }
+        givenBack: { type: boolean, description: True when the payment was reversed. }
+
+    OldGoldTaken:
+      type: object
+      additionalProperties: false
+      required: [paymentId, jobId, jobNumber, customerId, customerName, number, businessDate, description, caratId, carat, grossWeight, deductionWeight, netWeight, lossPercent, payableWeight, dayRate, rate, rateReason, value, givenBack, balance]
+      properties:
+        paymentId: { type: string, format: uuid }
+        jobId: { type: string, format: uuid }
+        jobNumber: { type: string }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        number: { type: string }
+        businessDate: { type: string, format: date }
+        description: { type: string }
+        caratId: { type: string, format: uuid }
+        carat: { type: string }
+        grossWeight: { type: string }
+        deductionWeight: { type: string }
+        netWeight: { type: string }
+        lossPercent: { type: string }
+        payableWeight: { type: string }
+        dayRate: { $ref: "#/components/schemas/Money" }
+        rate: { $ref: "#/components/schemas/Money" }
+        rateReason: { type: [string, "null"] }
+        value: { $ref: "#/components/schemas/Money" }
+        givenBack: { type: boolean, description: True when the payment was reversed. }
+        balance: { $ref: "#/components/schemas/Balance" }
+
+    OldGoldPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/OldGold" } }
+        nextCursor: { type: [string, "null"] }
 
     AppInfo:
       type: object
