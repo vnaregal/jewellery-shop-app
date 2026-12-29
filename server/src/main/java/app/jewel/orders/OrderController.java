@@ -1,12 +1,17 @@
 package app.jewel.orders;
 
+import app.jewel.orders.internal.OrderFilters;
+import app.jewel.orders.internal.OrderList;
 import app.jewel.orders.internal.OrderReader;
+import app.jewel.orders.internal.OrderRow;
 import app.jewel.orders.internal.OrderView;
 import app.jewel.orders.internal.Orders;
 import app.jewel.shared.access.RequiresRole;
 import app.jewel.shared.access.Role;
 import app.jewel.shared.idempotency.OncePerKey;
+import app.jewel.shared.input.Cursor;
 import app.jewel.shared.input.Fields;
+import app.jewel.shared.input.Page;
 import app.jewel.shared.input.RequestKey;
 import app.jewel.shared.tenant.TenantTx;
 import app.jewel.signin.Principal;
@@ -20,6 +25,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
@@ -30,13 +36,27 @@ class OrderController {
     private final TenantTx tenantTx;
     private final Orders orders;
     private final OrderReader reader;
+    private final OrderList list;
     private final OncePerKey once;
 
-    OrderController(TenantTx tenantTx, Orders orders, OrderReader reader, OncePerKey once) {
+    OrderController(TenantTx tenantTx, Orders orders, OrderReader reader, OrderList list, OncePerKey once) {
         this.tenantTx = tenantTx;
         this.orders = orders;
         this.reader = reader;
+        this.list = list;
         this.once = once;
+    }
+
+    /** Newest first. {@code overdue=false} is the same as leaving it out. */
+    @RequiresRole({Role.OWNER, Role.STAFF})
+    @GetMapping
+    Page<OrderRow> list(@RequestParam(required = false) String status, @RequestParam(defaultValue = "false") boolean overdue,
+            @RequestParam(required = false) UUID goldsmithId, @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String cursor, @AuthenticationPrincipal Principal person) {
+        int size = Cursor.limit(limit);
+        String wanted = OrderFilters.orderStatus(status);
+        return tenantTx.run(person.tenantId(),
+                tx -> list.page(tx, person, wanted, overdue, goldsmithId, cursor, size));
     }
 
     @RequiresRole({Role.OWNER, Role.STAFF})

@@ -857,6 +857,28 @@ paths:
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
   /orders:
+    get:
+      operationId: listOrders
+      summary: Orders, newest first
+      description: Overdue means booked, not finished, and an item was promised for an earlier day.
+      parameters:
+        - { name: status, in: query, schema: { enum: [DRAFT, BOOKED, IN_PROGRESS, READY, CANCELLED] } }
+        - { name: overdue, in: query, schema: { type: boolean, default: false } }
+        - { name: goldsmithId, in: query, description: Orders with an item this goldsmith has now., schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, description: The nextCursor of the page before., schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderPage" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":"ORD-1001","status":"BOOKED","customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","total":"118862.00","rateLocked":true,"itemCount":1,"nextPromisedOn":"2027-01-10","overdue":false,"createdAt":"2026-12-29T05:12:05Z"}],"nextCursor":null}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
     post:
       operationId: createOrder
       summary: Make an estimate
@@ -2395,6 +2417,31 @@ components:
         newRate: { $ref: "#/components/schemas/MoneyTyped" }
         reason: { type: string, minLength: 1, maxLength: 500 }
         confirmBigChange: { type: boolean, default: false }
+
+    OrderPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/OrderRow" } }
+        nextCursor: { type: [string, "null"] }
+
+    OrderRow:
+      type: object
+      additionalProperties: false
+      required: [id, number, status, customerId, customerName, total, rateLocked, itemCount, nextPromisedOn, overdue, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: [string, "null"] }
+        status: { enum: [DRAFT, BOOKED, IN_PROGRESS, READY, CANCELLED] }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        total: { $ref: "#/components/schemas/Money" }
+        rateLocked: { type: boolean }
+        itemCount: { type: integer }
+        nextPromisedOn: { type: [string, "null"], format: date, description: The earliest date of an item that is not finished. }
+        overdue: { type: boolean }
+        createdAt: { type: string, format: date-time }
 
     AppInfo:
       type: object

@@ -40,7 +40,7 @@ class RolesTest extends HttpTest {
                 "POST /orders/{id}/items/{itemId}/reprice");
         allow(OWNER_AND_STAFF, "GET /settings/carats", "GET /settings/categories", "GET /rates", "POST /rates",
                 "GET /rates/current", "GET /customers", "POST /customers", "GET /customers/{id}", "PATCH /customers/{id}",
-                "POST /calculations/preview", "POST /orders", "GET /orders/{id}", "PATCH /orders/{id}",
+                "POST /calculations/preview", "POST /orders", "GET /orders", "GET /orders/{id}", "PATCH /orders/{id}",
                 "POST /orders/{id}/items/{itemId}/complete",
                 "POST /orders/{id}/items/{itemId}/assign",
                 "GET /users/goldsmiths",

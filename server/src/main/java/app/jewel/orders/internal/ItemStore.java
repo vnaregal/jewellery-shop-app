@@ -7,8 +7,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -35,6 +37,26 @@ public class ItemStore {
     List<Item> ofJob(JdbcClient tx, UUID jobId) {
         return tx.sql("select * from order_item where job_id = :job order by line_no").param("job", jobId)
                 .query(ItemStore::row).list();
+    }
+
+    /** The items of several orders, also the cancelled ones. */
+    List<Item> ofJobs(JdbcClient tx, Collection<UUID> jobIds) {
+        return tx.sql("select * from order_item where job_id = any(:ids) order by job_id, line_no")
+                .param("ids", jobIds.toArray(UUID[]::new)).query(ItemStore::row).list();
+    }
+
+    /** The orders these items are in. */
+    Set<UUID> jobsOf(JdbcClient tx, Collection<UUID> itemIds) {
+        return new HashSet<>(tx.sql("select distinct job_id from order_item where id = any(:ids)")
+                .param("ids", itemIds.toArray(UUID[]::new)).query(UUID.class).list());
+    }
+
+    /** Orders with an unfinished item that was promised for a day before {@code today}. */
+    Set<UUID> jobsWithLateItems(JdbcClient tx, LocalDate today) {
+        return new HashSet<>(tx.sql("""
+                select distinct job_id from order_item
+                where status in ('PENDING', 'IN_PROGRESS', 'QUALITY_CHECK') and promised_on < :today
+                """).param("today", today).query(UUID.class).list());
     }
 
     Optional<Item> find(JdbcClient tx, UUID id) {

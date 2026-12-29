@@ -7,6 +7,9 @@ ALTER TABLE order_item
     ADD CONSTRAINT order_item_lock_complete CHECK (
         (locked_rate IS NULL) = (locked_rate_id IS NULL) AND (locked_rate IS NULL) = (locked_at IS NULL));
 
+-- Lists show the newest job first, a page at a time.
+CREATE INDEX job_newest ON job (tenant_id, type, created_at DESC, id DESC);
+
 -- Orders with unfinished work, for the overdue filter.
 CREATE INDEX order_item_unfinished ON order_item (tenant_id, promised_on)
     WHERE status IN ('PENDING', 'IN_PROGRESS', 'QUALITY_CHECK');

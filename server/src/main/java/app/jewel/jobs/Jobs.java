@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -33,6 +34,10 @@ public class Jobs {
     public record Balance(boolean estimated, BigDecimal billTotal, BigDecimal netPayments, BigDecimal due) {
     }
 
+    /** The last row of the page before. */
+    public record After(Instant createdAt, UUID id) {
+    }
+
     private final JobStore store;
     private final ShopDay days;
     private final Clock clock;
@@ -50,6 +55,11 @@ public class Jobs {
 
     public Optional<Job> find(JdbcClient tx, String type, UUID id) {
         return store.find(tx, type, id, false);
+    }
+
+    /** Newest first. {@code only} is null when every job may be shown, {@code after} for the first page. */
+    public List<Job> newest(JdbcClient tx, String type, Set<String> statuses, Set<UUID> only, After after, int limit) {
+        return store.newest(tx, type, statuses, only, after, limit);
     }
 
     /** Waits until nobody else changes this job. */
