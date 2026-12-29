@@ -91,6 +91,19 @@ public class ItemStore {
                         r.getObject("created_by", UUID.class), DbTime.read(r, "created_at"))).list();
     }
 
+    /** These items, earliest promised date first and those without one last. {@code status} and {@code after} may be null. */
+    List<Item> page(JdbcClient tx, Collection<UUID> ids, String status, WorkReader.After after, int limit) {
+        return tx.sql("""
+                select * from order_item
+                where id = any(:ids) and (cast(:status as text) is null or status = :status)
+                  and (:first or (coalesce(promised_on, 'infinity'), id)
+                       > (coalesce(cast(:day as date), 'infinity'), cast(:after as uuid)))
+                order by coalesce(promised_on, 'infinity'), id limit :limit
+                """).param("ids", ids.toArray(UUID[]::new)).param("status", status).param("first", after == null)
+                .param("day", after == null ? null : after.promisedOn()).param("after", after == null ? null : after.id())
+                .param("limit", limit).query(ItemStore::row).list();
+    }
+
     private static Item row(ResultSet r, int n) throws SQLException {
         return new Item(r.getObject("id", UUID.class), r.getObject("job_id", UUID.class), r.getInt("line_no"),
                 r.getObject("category_id", UUID.class), r.getObject("carat_id", UUID.class), r.getString("description"),

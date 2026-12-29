@@ -1113,6 +1113,120 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /orders/{id}/items/{itemId}/assign:
+    post:
+      operationId: giveWork
+      summary: Give an item to a goldsmith
+      description: Whoever had it loses it in the same moment. `null` takes it back.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkGiven" }
+            example: {"version":1,"goldsmithId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01"}
+      responses:
+        "200":
+          description: The order now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":"ORD-1001","status":"BOOKED","version":2,"customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","businessDate":"2026-12-29","bookedAt":"2026-12-29T05:12:05Z","rateLocked":true,"cancelReason":null,"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","lineNo":1,"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","category":"Chain","categoryKn":"ಸರ","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","description":"Rope chain","designNotes":null,"promisedOn":"2027-01-10","status":"PENDING","lockedRate":"10000.00","lockedAt":"2026-12-29T05:12:05Z","goldsmithId":null,"goldsmith":null,"huid":null,"cancelReason":null,"version":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"finalPrice":null,"estimates":[{"versionNo":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"reason":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"0.00","due":"118862.00"},"events":[{"itemId":null,"oldStatus":null,"newStatus":"DRAFT","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"},{"itemId":null,"oldStatus":"DRAFT","newStatus":"BOOKED","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /orders/{id}/items/{itemId}/progress:
+    post:
+      operationId: addProgress
+      summary: A step, a note, or both
+      description: READY needs the final weights, and cancelling a reason, so both have their own call. Owner and staff get the order, a goldsmith the work.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Progress" }
+            example: {"version":2,"newStatus":"IN_PROGRESS","note":"Started"}
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { oneOf: [{ $ref: "#/components/schemas/Order" }, { $ref: "#/components/schemas/Work" }] }
+              example: {"itemId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","orderId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","orderNumber":"ORD-1001","category":"Chain","categoryKn":"ಸರ","carat":"22K","description":"Rope chain","designNotes":"Hook clasp","expectedGross":"10.500","expectedStone":"0.500","expectedNet":"10.000","actualGross":null,"actualStone":null,"actualNet":null,"promisedOn":"2027-01-10","status":"IN_PROGRESS","version":3,"events":[{"oldStatus":"PENDING","newStatus":"IN_PROGRESS","note":"Started","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /jobs/assigned:
+    get:
+      operationId: listWork
+      summary: The goldsmith's own work
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ItemStatus" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, description: The nextCursor of the page before., schema: { type: string } }
+      responses:
+        "200":
+          description: Earliest promised date first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkPage" }
+              example: {"items":[{"itemId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","orderId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","orderNumber":"ORD-1001","category":"Chain","categoryKn":"ಸರ","carat":"22K","description":"Rope chain","designNotes":"Hook clasp","expectedGross":"10.500","expectedStone":"0.500","expectedNet":"10.000","actualGross":null,"actualStone":null,"actualNet":null,"promisedOn":"2027-01-10","status":"IN_PROGRESS","version":3,"events":[{"oldStatus":"PENDING","newStatus":"IN_PROGRESS","note":"Started","at":"2026-12-29T05:12:05Z"}]}],"nextCursor":null}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /jobs/assigned/{itemId}:
+    get:
+      operationId: readWork
+      summary: One item the goldsmith has
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The work
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Work" }
+              example: {"itemId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","orderId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","orderNumber":"ORD-1001","category":"Chain","categoryKn":"ಸರ","carat":"22K","description":"Rope chain","designNotes":"Hook clasp","expectedGross":"10.500","expectedStone":"0.500","expectedNet":"10.000","actualGross":null,"actualStone":null,"actualNet":null,"promisedOn":"2027-01-10","status":"IN_PROGRESS","version":3,"events":[{"oldStatus":"PENDING","newStatus":"IN_PROGRESS","note":"Started","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /users/goldsmiths:
+    get:
+      operationId: listGoldsmiths
+      summary: Goldsmiths who can be given work
+      responses:
+        "200":
+          description: By name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GoldsmithList" }
+              example: {"items":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Ravi"}]}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -1174,6 +1288,8 @@ components:
           examples:
             REASON_NEEDED:
               value: {"code":"REASON_NEEDED","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            NOTE_NEEDED:
+              value: {"code":"NOTE_NEEDED","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             DISCOUNT_TOO_HIGH:
               value: {"code":"DISCOUNT_TOO_HIGH","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             RATE_UNUSUAL:
@@ -1291,6 +1407,7 @@ components:
             - STEP_NOT_ALLOWED
             - OWNER_NEEDED
             - REASON_NEEDED
+            - NOTE_NEEDED
             - DISCOUNT_TOO_HIGH
             - RATE_UNUSUAL
             - TOO_MANY_REQUESTS
@@ -2112,6 +2229,80 @@ components:
         discountType: { enum: [AMOUNT, PERCENT, null] }
         discountValue: { $ref: "#/components/schemas/MoneyTyped" }
         reason: { type: [string, "null"], maxLength: 500, description: Needed when wastage or making differs from the usual charge. }
+
+    WorkGiven:
+      type: object
+      required: [version, goldsmithId]
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        goldsmithId: { type: [string, "null"], format: uuid }
+
+    Progress:
+      type: object
+      required: [version]
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        newStatus: { enum: [IN_PROGRESS, QUALITY_CHECK] }
+        note: { type: [string, "null"], maxLength: 1000, description: Needed when a quality check fails. Goldsmiths can read this. }
+
+    GoldsmithList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+
+    WorkPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Work" } }
+        nextCursor: { type: [string, "null"] }
+
+    Work:
+      type: object
+      additionalProperties: false
+      description: What a goldsmith sees. Nothing about prices or the customer.
+      required: [itemId, orderId, orderNumber, category, categoryKn, carat, description, designNotes, expectedGross, expectedStone, expectedNet, actualGross, actualStone, actualNet, promisedOn, status, version, events]
+      properties:
+        itemId: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        orderNumber: { type: string }
+        category: { type: string }
+        categoryKn: { type: [string, "null"] }
+        carat: { type: string }
+        description: { type: string }
+        designNotes: { type: [string, "null"] }
+        expectedGross: { $ref: "#/components/schemas/Weight" }
+        expectedStone: { $ref: "#/components/schemas/Weight" }
+        expectedNet: { $ref: "#/components/schemas/Weight" }
+        actualGross: { type: [string, "null"] }
+        actualStone: { type: [string, "null"] }
+        actualNet: { type: [string, "null"] }
+        promisedOn: { type: [string, "null"], format: date }
+        status: { $ref: "#/components/schemas/ItemStatus" }
+        version: { $ref: "#/components/schemas/Version" }
+        events:
+          type: array
+          description: Oldest first.
+          items:
+            type: object
+            additionalProperties: false
+            required: [oldStatus, newStatus, note, at]
+            properties:
+              oldStatus: { type: [string, "null"] }
+              newStatus: { type: string }
+              note: { type: [string, "null"] }
+              at: { type: string, format: date-time }
 
     AppInfo:
       type: object

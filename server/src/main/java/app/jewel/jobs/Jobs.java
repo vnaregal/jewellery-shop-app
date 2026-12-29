@@ -6,9 +6,12 @@ import app.jewel.shared.time.ShopDay;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -70,6 +73,16 @@ public class Jobs {
     /** Oldest first. */
     public List<Step> steps(JdbcClient tx, UUID jobId) {
         return store.steps(tx, jobId);
+    }
+
+    /** The steps of each of these items, oldest first. */
+    public Map<UUID, List<Step>> itemSteps(JdbcClient tx, Collection<UUID> itemIds) {
+        return store.itemSteps(tx, itemIds).stream().collect(Collectors.groupingBy(Step::itemId));
+    }
+
+    /** The numbers of those that are booked. */
+    public Map<UUID, String> numbers(JdbcClient tx, Collection<UUID> jobIds) {
+        return store.numbers(tx, jobIds);
     }
 
     public Balance balance(JdbcClient tx, UUID jobId) {

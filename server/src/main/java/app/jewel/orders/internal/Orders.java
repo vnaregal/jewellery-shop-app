@@ -15,6 +15,8 @@ import app.jewel.pricing.TaxRates;
 import app.jewel.rates.Rates;
 import app.jewel.rates.TodayRate;
 import app.jewel.setup.ItemTax;
+import app.jewel.setup.Members;
+import app.jewel.shared.access.Role;
 import app.jewel.shared.error.ApiException;
 import app.jewel.shared.input.Fields;
 import app.jewel.shared.input.Fields.Need;
@@ -25,12 +27,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -44,6 +48,7 @@ import org.springframework.stereotype.Component;
 public class Orders {
 
     static final String TYPE = "ORDER";
+    private static final Pattern STATUS = Pattern.compile("PENDING|IN_PROGRESS|QUALITY_CHECK|READY|CANCELLED");
     private static final String DRAFT = "DRAFT";
     private static final String BOOKED = "BOOKED";
     private static final String IN_PROGRESS = "IN_PROGRESS";
@@ -60,13 +65,14 @@ public class Orders {
     private final Customers customers;
     private final StartWork startWork;
     private final Work work;
+    private final Members members;
     private final ShopDay days;
     private final Audit audit;
     private final Clock clock;
     private final Numbering numbering = new Numbering();
 
     Orders(Jobs jobs, ItemStore store, Calculations calculations, ChargeRules rules, ShopLists lists, Rates rates,
-            ItemTax tax, Customers customers, StartWork startWork, Work work, ShopDay days, Audit audit, Clock clock) {
+            ItemTax tax, Customers customers, StartWork startWork, Work work, Members members, ShopDay days, Audit audit, Clock clock) {
         this.jobs = jobs;
         this.store = store;
         this.calculations = calculations;
@@ -77,6 +83,7 @@ public class Orders {
         this.customers = customers;
         this.startWork = startWork;
         this.work = work;
+        this.members = members;
         this.days = days;
         this.audit = audit;
         this.clock = clock;
@@ -341,6 +348,7 @@ public class Orders {
         f.check();
         Open open = open(tx, orderId);
         Item now = open.item(itemId);
+        requireHis(tx, person, itemId); // again: somebody may have taken it away while this call waited
         requireVersion(version, now.version());
         boolean draft = open.job.status().equals(DRAFT);
         if (!draft || !alsoInDraft) {
@@ -372,6 +380,66 @@ public class Orders {
         jobs.save(tx, open.job.withStatus(status).withTotal(total));
         if (!status.equals(open.job.status())) {
             jobs.step(tx, person.tenantId(), open.job.id(), null, open.job.status(), status, null, person.membershipId());
+        }
+    }
+
+    // ------------------------------------------------------ Goldsmith work
+
+    /** {@code goldsmithId} null takes the item back. Whoever had it loses it in the same moment. */
+    public void assign(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
+        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+            UUID next = f.id("goldsmithId", null, Need.OPTIONAL);
+            if (!f.sent("goldsmithId")) {
+                f.invalid("goldsmithId");
+            }
+            f.check();
+            if (now.ready()) {
+                throw stepNotAllowed();
+            }
+            if (next != null) {
+                members.requireActiveGoldsmith(tx, next);
+            }
+            UUID had = work.goldsmiths(tx, List.of(itemId)).get(itemId);
+            if (Objects.equals(had, next)) {
+                return null;
+            }
+            work.give(tx, person.tenantId(), orderId, itemId, next, person.membershipId());
+            audit.record(tx, person.tenantId(), person.membershipId(), "WORK_GIVEN", "order_item", itemId, given(had),
+                    given(next), null);
+            return now; // the version still goes up, so that two people cannot both give it away
+        });
+    }
+
+    private static Map<String, Object> given(UUID goldsmith) {
+        Map<String, Object> out = new HashMap<>();
+        out.put("goldsmithId", goldsmith);
+        return out;
+    }
+
+    /** A step, a note, or both. Goldsmiths may do this only for an item they have now. */
+    public void progress(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
+        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+            String next = f.matching("newStatus", null, STATUS, Need.OPTIONAL);
+            String note = f.address("note", null, 1000, Need.OPTIONAL);
+            f.check();
+            // READY needs the final weights, and cancelling a reason, so both have their own call.
+            if (next != null && (next.equals(READY) || next.equals(CANCELLED)
+                    || !Steps.item(now.status(), next, person.role()))) {
+                throw stepNotAllowed();
+            }
+            if (note == null && (next == null || now.status().equals("QUALITY_CHECK"))) {
+                throw new ApiException(422, "NOTE_NEEDED");
+            }
+            jobs.step(tx, person.tenantId(), orderId, itemId, now.status(), next == null ? now.status() : next, note,
+                    person.membershipId());
+            return next == null ? null : now.withStatus(next);
+        });
+    }
+
+    /** For anybody but the goldsmith who has it now, the item does not exist. */
+    public void requireHis(JdbcClient tx, Principal person, UUID itemId) {
+        if (person.role() == Role.GOLDSMITH && !work.isWith(tx, itemId, person.membershipId())) {
+            throw ApiException.notFound();
         }
     }
 

@@ -6,6 +6,7 @@ import app.jewel.shared.access.Role;
 import app.jewel.shared.error.ApiException;
 import app.jewel.signin.People;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +60,12 @@ public class Members {
 
     public List<Owner> activeOwners(JdbcClient tx) {
         return store.lockActiveOwners(tx).stream().map(m -> new Owner(m.id(), m.name())).toList();
+    }
+
+    /** Those who can be given work, by name. */
+    List<Owner> activeGoldsmiths(JdbcClient tx) {
+        return store.all(tx).stream().filter(m -> m.role() == Role.GOLDSMITH && m.active())
+                .sorted(Comparator.comparing(Member::name).thenComparing(Member::id)).map(m -> new Owner(m.id(), m.name())).toList();
     }
 
     /** Work can be given only to a goldsmith who still works here. */

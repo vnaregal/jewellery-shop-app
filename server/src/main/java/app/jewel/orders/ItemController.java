@@ -3,6 +3,7 @@ package app.jewel.orders;
 import app.jewel.orders.internal.OrderReader;
 import app.jewel.orders.internal.OrderView;
 import app.jewel.orders.internal.Orders;
+import app.jewel.orders.internal.WorkReader;
 import app.jewel.shared.access.RequiresRole;
 import app.jewel.shared.access.Role;
 import app.jewel.shared.idempotency.OncePerKey;
@@ -31,12 +32,14 @@ class ItemController {
     private final TenantTx tenantTx;
     private final Orders orders;
     private final OrderReader reader;
+    private final WorkReader work;
     private final OncePerKey once;
 
-    ItemController(TenantTx tenantTx, Orders orders, OrderReader reader, OncePerKey once) {
+    ItemController(TenantTx tenantTx, Orders orders, OrderReader reader, WorkReader work, OncePerKey once) {
         this.tenantTx = tenantTx;
         this.orders = orders;
         this.reader = reader;
+        this.work = work;
         this.once = once;
     }
 
@@ -80,6 +83,39 @@ class ItemController {
         return once(id, itemId, "cancel", key, body, person, orders::cancelItem);
     }
 
+    /** The version stops a second save, so this needs no key. */
+    @RequiresRole({Role.OWNER, Role.STAFF})
+    @PostMapping("/{itemId}/assign")
+    OrderView assign(@PathVariable UUID id, @PathVariable UUID itemId, @RequestBody JsonNode body,
+            @AuthenticationPrincipal Principal person) {
+        Fields f = Fields.of(body);
+        return tenantTx.run(person.tenantId(), tx -> {
+            orders.assign(tx, person, id, itemId, f);
+            return reader.read(tx, id);
+        });
+    }
+
+    /** A goldsmith gets the work, never the order. */
+    @RequiresRole({Role.OWNER, Role.STAFF, Role.GOLDSMITH})
+    @PostMapping("/{itemId}/progress")
+    ResponseEntity<String> progress(@PathVariable UUID id, @PathVariable UUID itemId,
+            @RequestHeader(name = RequestKey.HEADER, required = false) String key, @RequestBody JsonNode body,
+            @AuthenticationPrincipal Principal person) {
+        Fields f = Fields.of(body);
+        return tenantTx.run(person.tenantId(), tx -> {
+            // Before the key, so that an old key shows nothing once somebody else has the item.
+            orders.requireHis(tx, person, itemId);
+            return once.run(tx, person.tenantId(), person.membershipId(), key, route(id, itemId, "progress"), body, 200, () -> {
+                orders.progress(tx, person, id, itemId, f);
+                return person.role() == Role.GOLDSMITH ? work.read(tx, person, itemId) : reader.read(tx, id);
+            });
+        });
+    }
+
+    private static String route(UUID id, UUID itemId, String call) {
+        return "POST /orders/" + id + "/items/" + itemId + "/" + call;
+    }
+
     private interface Change {
         void run(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f);
     }
@@ -88,7 +124,7 @@ class ItemController {
             Change change) {
         Fields f = Fields.of(body);
         return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
-                "POST /orders/" + id + "/items/" + itemId + "/" + call, body, 200, () -> {
+                route(id, itemId, call), body, 200, () -> {
                     change.run(tx, person, id, itemId, f);
                     return reader.read(tx, id);
                 }));

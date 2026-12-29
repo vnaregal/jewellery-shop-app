@@ -27,7 +27,10 @@ class OtherShopTest extends HttpTest {
     private record Try(String path, Map<String, Object> body) {
     }
 
+    private static final String OF_A_GOLDSMITH = "GET /jobs/assigned/{itemId}";
+
     private Shop theirs;
+    private String theirGoldsmith;
 
     private UUID first(String table) {
         return db.sql("select id from " + table + " where tenant_id = :t order by id limit 1").param("t", theirs.id())
@@ -56,6 +59,15 @@ class OtherShopTest extends HttpTest {
         // After the calls that add items, which need an active type and carat.
         out.put("PATCH /settings/carats/{id}", new Try("/settings/carats/" + first("carat"), body(0, "active", false)));
         out.put("PATCH /settings/categories/{id}", new Try("/settings/categories/" + first("category"), body(0, "active", false)));
+        Member goldsmith = addMember(theirs.id(), "GOLDSMITH");
+        out.put("POST /orders/{id}/items/{itemId}/assign",
+                new Try(itemPath(booked(1)) + "/assign", body(1, "goldsmithId", goldsmith.id().toString())));
+        out.put("POST /orders/{id}/items/{itemId}/progress", new Try(itemPath(booked(1)) + "/progress", body(1, "note", "Started")));
+        String given = itemPath(booked(1));
+        assertThat(call("POST", API + given + "/assign", theirs.owner(), body(1, "goldsmithId", goldsmith.id().toString())).status())
+                .isEqualTo(200);
+        out.put(OF_A_GOLDSMITH, new Try("/jobs/assigned/" + given.substring(given.lastIndexOf('/') + 1), null));
+        theirGoldsmith = goldsmith.token();
         return out;
     }
 
@@ -125,10 +137,11 @@ class OtherShopTest extends HttpTest {
                 .filter(c -> c.contains("{") && !c.contains("/platform/")).collect(Collectors.toSet());
         assertThat(tries.keySet()).map(c -> c.replace(" ", " " + API)).containsExactlyInAnyOrderElementsOf(documented);
 
+        String myGoldsmith = addMember(mine.id(), "GOLDSMITH").token();
         List<String> before = everything(theirs.id());
         List<String> mineBefore = everything(mine.id());
         tries.forEach((call, t) -> {
-            Response r = tried(call, t, mine.owner());
+            Response r = tried(call, t, call.equals(OF_A_GOLDSMITH) ? myGoldsmith : mine.owner());
             assertThat(r.status() + r.code()).as(call + " " + r.body()).isEqualTo("404NOT_FOUND");
         });
         refused(call("POST", API + "/rates", mine.owner(),
@@ -139,7 +152,7 @@ class OtherShopTest extends HttpTest {
 
         // The same calls work for the shop the rows belong to, so the bodies above are good.
         tries.forEach((call, t) -> {
-            Response r = tried(call, t, theirs.owner());
+            Response r = tried(call, t, call.equals(OF_A_GOLDSMITH) ? theirGoldsmith : theirs.owner());
             assertThat(r.status()).as(call + " " + r.body()).isIn(200, 201, 204);
         });
     }

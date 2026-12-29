@@ -67,6 +67,22 @@ class UserController {
         }));
     }
 
+    /** {@code toString} leaves out the name, so that it cannot reach a log by accident. */
+    record Goldsmith(UUID id, String name) {
+        @Override
+        public String toString() {
+            return "Goldsmith[" + id + "]";
+        }
+    }
+
+    /** Staff give out work, but cannot open the list of users with its mobile numbers. */
+    @RequiresRole({Role.OWNER, Role.STAFF})
+    @GetMapping("/goldsmiths")
+    Items<Goldsmith> goldsmiths(@AuthenticationPrincipal Principal person) {
+        return new Items<>(tenantTx.run(person.tenantId(), tx -> members.activeGoldsmiths(tx).stream()
+                .map(m -> new Goldsmith(m.id(), m.name())).toList()));
+    }
+
     private static User user(Member m, Map<UUID, String> mobiles) {
         return new User(m.id(), m.name(), mobiles.get(m.userId()), m.role(), m.active(), m.version());
     }

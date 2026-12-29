@@ -8,7 +8,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -66,9 +69,26 @@ public class JobStore {
     /** Steps saved in the same moment keep their order: IDs sort by time. */
     public List<Step> steps(JdbcClient tx, UUID jobId) {
         return tx.sql("select * from progress_event where job_id = :job order by at, id").param("job", jobId)
-                .query((r, n) -> new Step(r.getObject("id", UUID.class), r.getObject("order_item_id", UUID.class),
-                        r.getString("old_status"), r.getString("new_status"), r.getString("note"),
-                        r.getObject("by_member", UUID.class), DbTime.read(r, "at"))).list();
+                .query(JobStore::step).list();
+    }
+
+    public List<Step> itemSteps(JdbcClient tx, Collection<UUID> itemIds) {
+        return tx.sql("select * from progress_event where order_item_id = any(:ids) order by at, id")
+                .param("ids", itemIds.toArray(UUID[]::new)).query(JobStore::step).list();
+    }
+
+    private static Step step(ResultSet r, int n) throws SQLException {
+        return new Step(r.getObject("id", UUID.class), r.getObject("order_item_id", UUID.class), r.getString("old_status"),
+                r.getString("new_status"), r.getString("note"), r.getObject("by_member", UUID.class), DbTime.read(r, "at"));
+    }
+
+    public Map<UUID, String> numbers(JdbcClient tx, Collection<UUID> jobIds) {
+        Map<UUID, String> out = new HashMap<>();
+        tx.sql("select id, number from job where id = any(:ids) and number is not null")
+                .param("ids", jobIds.toArray(UUID[]::new)).query(r -> {
+                    out.put(r.getObject("id", UUID.class), r.getString("number"));
+                });
+        return out;
     }
 
     /** Until there are bills, the total is always an estimate. */
