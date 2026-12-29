@@ -37,8 +37,6 @@ class OtherShopTest extends HttpTest {
     private Map<String, Try> tries() {
         UUID staff = addMember(theirs.id(), "STAFF").id();
         Map<String, Try> out = new LinkedHashMap<>();
-        out.put("PATCH /settings/carats/{id}", new Try("/settings/carats/" + first("carat"), body(0, "active", false)));
-        out.put("PATCH /settings/categories/{id}", new Try("/settings/categories/" + first("category"), body(0, "active", false)));
         out.put("PATCH /users/{id}", new Try("/users/" + staff, body(0, "name", "Changed")));
         out.put("POST /users/{id}/sign-out", new Try("/users/" + staff + "/sign-out", null));
         out.put("GET /customers/{id}", new Try("/customers/" + first("customer"), null));
@@ -48,6 +46,16 @@ class OtherShopTest extends HttpTest {
         JsonNode toBook = draft(1);
         out.put("POST /orders/{id}/confirm", new Try(path(toBook) + "/confirm",
                 body(1, "expectedTotal", toBook.path("balance").path("billTotal").asString(""))));
+        out.put("POST /orders/{id}/cancel", new Try(path(draft(1)) + "/cancel", body(1, "reason", "No")));
+        Map<String, Object> added = item();
+        added.put("version", 2);
+        out.put("POST /orders/{id}/items", new Try(path(booked(1)) + "/items", added));
+        out.put("PATCH /orders/{id}/items/{itemId}", new Try(itemPath(booked(1)), body(1, "designNotes", "Changed")));
+        out.put("POST /orders/{id}/items/{itemId}/estimates", new Try(itemPath(booked(1)) + "/estimates", body(1, "grossWeight", "11")));
+        out.put("POST /orders/{id}/items/{itemId}/cancel", new Try(itemPath(booked(2)) + "/cancel", body(1, "reason", "No")));
+        // After the calls that add items, which need an active type and carat.
+        out.put("PATCH /settings/carats/{id}", new Try("/settings/carats/" + first("carat"), body(0, "active", false)));
+        out.put("PATCH /settings/categories/{id}", new Try("/settings/categories/" + first("category"), body(0, "active", false)));
         return out;
     }
 
@@ -66,6 +74,18 @@ class OtherShopTest extends HttpTest {
 
     private static String path(JsonNode order) {
         return "/orders/" + order.path("id").asString("");
+    }
+
+    private JsonNode booked(int items) {
+        JsonNode o = draft(items);
+        Response r = save(API + path(o) + "/confirm", theirs.owner(), UUID.randomUUID(),
+                body(1, "expectedTotal", o.path("balance").path("billTotal").asString("")));
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        return r.json();
+    }
+
+    private static String itemPath(JsonNode order) {
+        return path(order) + "/items/" + order.path("items").path(0).path("id").asString("");
     }
 
     private Response tried(String call, Try t, String token) {

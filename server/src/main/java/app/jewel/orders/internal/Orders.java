@@ -9,6 +9,7 @@ import app.jewel.jobs.Job;
 import app.jewel.jobs.Jobs;
 import app.jewel.jobs.Price;
 import app.jewel.jobs.PriceInput;
+import app.jewel.jobs.Work;
 import app.jewel.platform.StartWork;
 import app.jewel.pricing.TaxRates;
 import app.jewel.rates.Rates;
@@ -45,6 +46,9 @@ public class Orders {
     static final String TYPE = "ORDER";
     private static final String DRAFT = "DRAFT";
     private static final String BOOKED = "BOOKED";
+    private static final String IN_PROGRESS = "IN_PROGRESS";
+    private static final String READY = "READY";
+    private static final String CANCELLED = "CANCELLED";
 
     private final Jobs jobs;
     private final ItemStore store;
@@ -55,13 +59,14 @@ public class Orders {
     private final ItemTax tax;
     private final Customers customers;
     private final StartWork startWork;
+    private final Work work;
     private final ShopDay days;
     private final Audit audit;
     private final Clock clock;
     private final Numbering numbering = new Numbering();
 
     Orders(Jobs jobs, ItemStore store, Calculations calculations, ChargeRules rules, ShopLists lists, Rates rates,
-            ItemTax tax, Customers customers, StartWork startWork, ShopDay days, Audit audit, Clock clock) {
+            ItemTax tax, Customers customers, StartWork startWork, Work work, ShopDay days, Audit audit, Clock clock) {
         this.jobs = jobs;
         this.store = store;
         this.calculations = calculations;
@@ -71,6 +76,7 @@ public class Orders {
         this.tax = tax;
         this.customers = customers;
         this.startWork = startWork;
+        this.work = work;
         this.days = days;
         this.audit = audit;
         this.clock = clock;
@@ -136,7 +142,7 @@ public class Orders {
         }
         for (Item left : open.active()) {
             if (!kept.contains(left.id())) {
-                changed |= change(tx, left, left.withStatus("CANCELLED"));
+                changed |= change(tx, left, left.withStatus(CANCELLED));
             }
         }
         if (changed) {
@@ -204,6 +210,169 @@ public class Orders {
 
     /** Part of the TOTAL_CHANGED answer. */
     private record NewPrice(UUID id, PriceView price) {
+    }
+
+    // -------------------------------------------------------- Booked orders
+
+    /** Adds one item at today's rate, which is locked at once. */
+    public void addItem(JdbcClient tx, Principal person, UUID orderId, Fields f) {
+        Open open = open(tx, orderId); // first, so that an order of another shop is simply not found
+        int version = f.version();
+        ItemRequest wanted = lists.reader(tx).forOrder(f, null, null);
+        f.check();
+        requireVersion(version, open.job.version());
+        requireStatus(open.job, BOOKED, IN_PROGRESS, READY);
+        if (open.active().size() >= ShopLists.MOST_ITEMS) {
+            throw ApiException.invalidField("items");
+        }
+        ItemReader.checkDate(wanted.promisedOn(), null, days.today(tx, person.tenantId()));
+        Price price = atTodaysRates(tx, person, List.of(wanted)).getFirst();
+        rules.checkCharges(tx, person.role(), wanted.usual(), wanted.price(), wanted.reason());
+        rules.checkDiscount(tx, person.role(), open.discount(), open.discount().add(price.result().discount()),
+                discountTyped(wanted.price(), null));
+        int line = open.items.stream().mapToInt(Item::lineNo).max().orElse(0) + 1;
+        Item added = add(tx, person, orderId, line, wanted, price, new TodayRate(price.rateId(), price.rate()));
+        open.items.add(added);
+        open.prices.put(added.estimateId(), price);
+        settle(tx, person, open);
+        audit.record(tx, person.tenantId(), person.membershipId(), "ITEM_ADDED", "order_item", added.id(), null,
+                Map.of("lineNo", line, "total", price.result().total()), wanted.reason());
+    }
+
+    /** Notes, date and hallmark code. None of them can change the price. */
+    public void changeDetails(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
+        changeItem(tx, person, orderId, itemId, f, true, (open, now) -> {
+            Item next = now.withDetails(ItemReader.description(f, now), ItemReader.designNotes(f, now),
+                    ItemReader.promisedOn(f, now), ItemReader.huid(f, now));
+            f.check();
+            ItemReader.checkDate(next.promisedOn(), now.promisedOn(), days.today(tx, person.tenantId()));
+            return next.equals(now) ? null : next;
+        });
+    }
+
+    /** Another estimate at the locked rate. The earlier ones stay. */
+    public void estimate(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
+        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+            if (now.ready()) {
+                throw stepNotAllowed();
+            }
+            Price was = open.price(now);
+            Price next = nextPrice(tx, person, open, now, f);
+            Item changed = withEstimate(tx, person, open, now, next, next.changeReason());
+            if (changed.equals(now)) {
+                return null;
+            }
+            audit.record(tx, person.tenantId(), person.membershipId(), "ESTIMATE_CHANGED", "order_item", itemId,
+                    Map.of("total", was.result().total()), Map.of("total", next.result().total()), next.changeReason());
+            return changed;
+        });
+    }
+
+    /** Reads weights and charges, prices them at the locked rate and checks who may do this. Saves nothing. */
+    private Price nextPrice(JdbcClient tx, Principal person, Open open, Item now, Fields f) {
+        PriceInput was = open.price(now).input();
+        PriceInput wanted = ItemReader.price(f, was, Charges.of(was));
+        String reason = ItemReader.reason(f);
+        f.check();
+        TaxRates gst = tax.jewellery(tx, days.today(tx, person.tenantId()));
+        Price next = calculations.price(wanted, now.lockedRateId(), now.lockedRate(), gst, reason);
+        rules.checkCharges(tx, person.role(), Charges.of(was), wanted, reason);
+        BigDecimal before = open.discount();
+        BigDecimal after = before.subtract(open.price(now).result().discount()).add(next.result().discount());
+        rules.checkDiscount(tx, person.role(), before, after, discountTyped(wanted, was));
+        return next;
+    }
+
+    public void cancelItem(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f) {
+        changeItem(tx, person, orderId, itemId, f, false, (open, now) -> {
+            String reason = neededReason(f);
+            if (open.active().size() == 1) {
+                throw new ApiException(409, "LAST_ITEM");
+            }
+            work.give(tx, person.tenantId(), orderId, itemId, null, person.membershipId());
+            jobs.step(tx, person.tenantId(), orderId, itemId, now.status(), CANCELLED, null, person.membershipId());
+            audit.record(tx, person.tenantId(), person.membershipId(), "ITEM_CANCELLED", "order_item", itemId,
+                    Map.of("status", now.status()), Map.of("status", CANCELLED), reason);
+            return now.cancelledWith(reason);
+        });
+    }
+
+    /** From a draft up to the moment before it is handed over. */
+    public void cancelOrder(JdbcClient tx, Principal person, UUID orderId, Fields f) {
+        int version = f.version();
+        String reason = neededReason(f);
+        Open open = open(tx, orderId);
+        requireVersion(version, open.job.version());
+        requireStatus(open.job, DRAFT, BOOKED, IN_PROGRESS, READY);
+        for (Item i : open.active()) {
+            change(tx, i, i.cancelledWith(reason));
+            jobs.step(tx, person.tenantId(), orderId, i.id(), i.status(), CANCELLED, null, person.membershipId());
+        }
+        work.endAll(tx, orderId);
+        BigDecimal nothing = new BigDecimal("0.00");
+        jobs.save(tx, open.job.closed(CANCELLED, reason, clock.instant()).withTotal(nothing));
+        jobs.step(tx, person.tenantId(), orderId, null, open.job.status(), CANCELLED, null, person.membershipId());
+        audit.record(tx, person.tenantId(), person.membershipId(), "ORDER_CANCELLED", "job", orderId,
+                Map.of("status", open.job.status(), "total", open.job.estimateTotal()),
+                Map.of("status", CANCELLED, "total", nothing), reason);
+    }
+
+    private static String neededReason(Fields f) {
+        String reason = ItemReader.reason(f);
+        f.check();
+        if (reason == null) {
+            throw new ApiException(422, "REASON_NEEDED");
+        }
+        return reason;
+    }
+
+    /** Gives the item as it should be, or null when nothing changed. */
+    private interface ItemChange {
+        Item apply(Open open, Item now);
+    }
+
+    /**
+     * The only way to change one item. It locks the order, checks the item's version, runs the change, and then sets the
+     * order's status and total from all its items. The version of the order goes up only when one of these two changes.
+     */
+    private void changeItem(JdbcClient tx, Principal person, UUID orderId, UUID itemId, Fields f, boolean alsoInDraft,
+            ItemChange change) {
+        int version = f.version();
+        f.check();
+        Open open = open(tx, orderId);
+        Item now = open.item(itemId);
+        requireVersion(version, now.version());
+        boolean draft = open.job.status().equals(DRAFT);
+        if (!draft || !alsoInDraft) {
+            requireStatus(open.job, BOOKED, IN_PROGRESS, READY);
+        }
+        if (now.cancelled()) {
+            throw stepNotAllowed();
+        }
+        Item next = change.apply(open, now);
+        if (next == null) {
+            return;
+        }
+        if (!store.change(tx, next)) {
+            throw ApiException.versionChanged();
+        }
+        open.items.set(open.items.indexOf(now), next);
+        if (!draft) {
+            settle(tx, person, open);
+        }
+    }
+
+    /** Sets the status and total of a booked order from its items. */
+    private void settle(JdbcClient tx, Principal person, Open open) {
+        String status = Steps.orderAfter(open.items.stream().map(Item::status).toList(), open.job.status());
+        BigDecimal total = calculations.total(open.active().stream().map(open::price).toList());
+        if (status.equals(open.job.status()) && total.compareTo(open.job.estimateTotal()) == 0) {
+            return;
+        }
+        jobs.save(tx, open.job.withStatus(status).withTotal(total));
+        if (!status.equals(open.job.status())) {
+            jobs.step(tx, person.tenantId(), open.job.id(), null, open.job.status(), status, null, person.membershipId());
+        }
     }
 
     // --------------------------------------------------------------- Shared

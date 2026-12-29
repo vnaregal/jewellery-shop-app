@@ -66,6 +66,18 @@ class OrderController {
                 }));
     }
 
+    @RequiresRole({Role.OWNER, Role.STAFF})
+    @PostMapping("/{id}/cancel")
+    ResponseEntity<String> cancel(@PathVariable UUID id, @RequestHeader(name = RequestKey.HEADER, required = false) String key,
+            @RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
+        Fields f = Fields.of(body);
+        return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
+                "POST /orders/" + id + "/cancel", body, 200, () -> {
+                    orders.cancelOrder(tx, person, id, f);
+                    return reader.read(tx, id);
+                }));
+    }
+
     /** The version already stops a second save, so this needs no key. */
     @RequiresRole({Role.OWNER, Role.STAFF})
     @PatchMapping("/{id}")

@@ -962,6 +962,157 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /orders/{id}/cancel:
+    post:
+      operationId: cancelOrder
+      summary: Cancel an order
+      description: Also a draft. All its items are cancelled and work given out ends.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Cancelling" }
+            example: {"version":2,"reason":"Bought elsewhere"}
+      responses:
+        "200":
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":"ORD-1001","status":"BOOKED","version":2,"customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","businessDate":"2026-12-29","bookedAt":"2026-12-29T05:12:05Z","rateLocked":true,"cancelReason":null,"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","lineNo":1,"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","category":"Chain","categoryKn":"ಸರ","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","description":"Rope chain","designNotes":null,"promisedOn":"2027-01-10","status":"PENDING","lockedRate":"10000.00","lockedAt":"2026-12-29T05:12:05Z","goldsmithId":null,"goldsmith":null,"huid":null,"cancelReason":null,"version":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"finalPrice":null,"estimates":[{"versionNo":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"reason":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"0.00","due":"118862.00"},"events":[{"itemId":null,"oldStatus":null,"newStatus":"DRAFT","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"},{"itemId":null,"oldStatus":"DRAFT","newStatus":"BOOKED","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /orders/{id}/items:
+    post:
+      operationId: addItem
+      summary: Add an item to a booked order
+      description: At today's rate, which is locked at once. Send the version of the order.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ItemAdded" }
+            example: {"version":2,"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","grossWeight":"10.500","stoneWeight":"0.500","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","value":"2000"}],"description":"Ear studs"}
+      responses:
+        "201":
+          description: The order now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":"ORD-1001","status":"BOOKED","version":2,"customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","businessDate":"2026-12-29","bookedAt":"2026-12-29T05:12:05Z","rateLocked":true,"cancelReason":null,"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","lineNo":1,"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","category":"Chain","categoryKn":"ಸರ","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","description":"Rope chain","designNotes":null,"promisedOn":"2027-01-10","status":"PENDING","lockedRate":"10000.00","lockedAt":"2026-12-29T05:12:05Z","goldsmithId":null,"goldsmith":null,"huid":null,"cancelReason":null,"version":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"finalPrice":null,"estimates":[{"versionNo":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"reason":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"0.00","due":"118862.00"},"events":[{"itemId":null,"oldStatus":null,"newStatus":"DRAFT","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"},{"itemId":null,"oldStatus":"DRAFT","newStatus":"BOOKED","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /orders/{id}/items/{itemId}:
+    patch:
+      operationId: changeItem
+      summary: Change notes, date or hallmark code
+      description: Never changes the price. Send the version of the item, as in all item calls below.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ItemDetails" }
+            example: {"version":1,"designNotes":"Hook clasp","huid":"AB12CD"}
+      responses:
+        "200":
+          description: The order now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":"ORD-1001","status":"BOOKED","version":2,"customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","businessDate":"2026-12-29","bookedAt":"2026-12-29T05:12:05Z","rateLocked":true,"cancelReason":null,"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","lineNo":1,"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","category":"Chain","categoryKn":"ಸರ","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","description":"Rope chain","designNotes":null,"promisedOn":"2027-01-10","status":"PENDING","lockedRate":"10000.00","lockedAt":"2026-12-29T05:12:05Z","goldsmithId":null,"goldsmith":null,"huid":null,"cancelReason":null,"version":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"finalPrice":null,"estimates":[{"versionNo":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"reason":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"0.00","due":"118862.00"},"events":[{"itemId":null,"oldStatus":null,"newStatus":"DRAFT","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"},{"itemId":null,"oldStatus":"DRAFT","newStatus":"BOOKED","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /orders/{id}/items/{itemId}/estimates:
+    post:
+      operationId: addEstimate
+      summary: Another estimate at the locked rate
+      description: What is not sent stays. Earlier estimates are kept. Nothing is added when nothing changes.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EstimateNew" }
+            example: {"version":1,"grossWeight":"10.900"}
+      responses:
+        "200":
+          description: The order now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":"ORD-1001","status":"BOOKED","version":2,"customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","businessDate":"2026-12-29","bookedAt":"2026-12-29T05:12:05Z","rateLocked":true,"cancelReason":null,"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","lineNo":1,"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","category":"Chain","categoryKn":"ಸರ","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","description":"Rope chain","designNotes":null,"promisedOn":"2027-01-10","status":"PENDING","lockedRate":"10000.00","lockedAt":"2026-12-29T05:12:05Z","goldsmithId":null,"goldsmith":null,"huid":null,"cancelReason":null,"version":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"finalPrice":null,"estimates":[{"versionNo":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"reason":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"0.00","due":"118862.00"},"events":[{"itemId":null,"oldStatus":null,"newStatus":"DRAFT","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"},{"itemId":null,"oldStatus":"DRAFT","newStatus":"BOOKED","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /orders/{id}/items/{itemId}/cancel:
+    post:
+      operationId: cancelItem
+      summary: Cancel one item
+      description: The last one cannot be cancelled alone; cancel the order.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Cancelling" }
+            example: {"version":1,"reason":"Not wanted"}
+      responses:
+        "200":
+          description: The order now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":"ORD-1001","status":"BOOKED","version":2,"customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","businessDate":"2026-12-29","bookedAt":"2026-12-29T05:12:05Z","rateLocked":true,"cancelReason":null,"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","lineNo":1,"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","category":"Chain","categoryKn":"ಸರ","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","description":"Rope chain","designNotes":null,"promisedOn":"2027-01-10","status":"PENDING","lockedRate":"10000.00","lockedAt":"2026-12-29T05:12:05Z","goldsmithId":null,"goldsmith":null,"huid":null,"cancelReason":null,"version":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"finalPrice":null,"estimates":[{"versionNo":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"reason":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"0.00","due":"118862.00"},"events":[{"itemId":null,"oldStatus":null,"newStatus":"DRAFT","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"},{"itemId":null,"oldStatus":"DRAFT","newStatus":"BOOKED","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -1005,6 +1156,8 @@ components:
               value: {"code":"KEY_REUSED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             RATE_MISSING:
               value: {"code":"RATE_MISSING","status":409,"params":{"carats":["22K","18K"],"date":"2026-12-29"},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            LAST_ITEM:
+              value: {"code":"LAST_ITEM","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             TOTAL_CHANGED:
               value: {"code":"TOTAL_CHANGED","status":409,"params":{"total":"118862.00","items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"}}]},"fields":{},"requestId":"4f1c9a7be02d5836"}
             STEP_NOT_ALLOWED:
@@ -1134,6 +1287,7 @@ components:
             - RATE_MISSING
             - GST_RATES_MISSING
             - TOTAL_CHANGED
+            - LAST_ITEM
             - STEP_NOT_ALLOWED
             - OWNER_NEEDED
             - REASON_NEEDED
@@ -1896,6 +2050,68 @@ components:
       properties:
         version: { $ref: "#/components/schemas/Version" }
         expectedTotal: { $ref: "#/components/schemas/MoneyTyped" }
+
+    Cancelling:
+      type: object
+      required: [version, reason]
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+
+    ItemAdded:
+      type: object
+      required: [version, categoryId, caratId, description, grossWeight]
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        categoryId: { type: string, format: uuid }
+        caratId: { type: string, format: uuid }
+        description: { type: string, minLength: 1, maxLength: 200 }
+        designNotes: { type: [string, "null"], maxLength: 2000 }
+        promisedOn: { type: [string, "null"], format: date }
+        grossWeight: { $ref: "#/components/schemas/WeightTyped" }
+        stoneWeight: { $ref: "#/components/schemas/WeightTyped" }
+        otherWeight: { $ref: "#/components/schemas/WeightTyped" }
+        wastageType: { enum: [PERCENT, GRAMS] }
+        wastageValue: { $ref: "#/components/schemas/WeightTyped" }
+        makingRate: { $ref: "#/components/schemas/MoneyTyped" }
+        minMaking: { $ref: "#/components/schemas/MoneyTyped" }
+        stoneValue: { $ref: "#/components/schemas/MoneyTyped" }
+        stones: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/StoneTyped" }, description: "Instead of `stoneValue`, not together with it." }
+        hallmarkCharge: { $ref: "#/components/schemas/MoneyTyped" }
+        otherCharge: { $ref: "#/components/schemas/MoneyTyped" }
+        discountType: { enum: [AMOUNT, PERCENT, null] }
+        discountValue: { $ref: "#/components/schemas/MoneyTyped" }
+        reason: { type: [string, "null"], maxLength: 500, description: Needed when wastage or making differs from the usual charge. }
+
+    ItemDetails:
+      type: object
+      required: [version]
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        description: { type: string, minLength: 1, maxLength: 200 }
+        designNotes: { type: [string, "null"], maxLength: 2000, description: Goldsmiths can read this. }
+        promisedOn: { type: [string, "null"], format: date }
+        huid: { type: [string, "null"], pattern: "^[A-Za-z0-9]{6}$" }
+
+    EstimateNew:
+      type: object
+      required: [version]
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        grossWeight: { $ref: "#/components/schemas/WeightTyped" }
+        stoneWeight: { $ref: "#/components/schemas/WeightTyped" }
+        otherWeight: { $ref: "#/components/schemas/WeightTyped" }
+        wastageType: { enum: [PERCENT, GRAMS] }
+        wastageValue: { $ref: "#/components/schemas/WeightTyped" }
+        makingRate: { $ref: "#/components/schemas/MoneyTyped" }
+        minMaking: { $ref: "#/components/schemas/MoneyTyped" }
+        stoneValue: { $ref: "#/components/schemas/MoneyTyped" }
+        stones: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/StoneTyped" }, description: "Instead of `stoneValue`, not together with it." }
+        hallmarkCharge: { $ref: "#/components/schemas/MoneyTyped" }
+        otherCharge: { $ref: "#/components/schemas/MoneyTyped" }
+        discountType: { enum: [AMOUNT, PERCENT, null] }
+        discountValue: { $ref: "#/components/schemas/MoneyTyped" }
+        reason: { type: [string, "null"], maxLength: 500, description: Needed when wastage or making differs from the usual charge. }
 
     AppInfo:
       type: object
