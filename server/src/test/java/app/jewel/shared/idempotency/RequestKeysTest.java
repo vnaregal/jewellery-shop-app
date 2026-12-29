@@ -10,6 +10,8 @@ import app.jewel.testsupport.TestTx;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -83,13 +85,15 @@ class RequestKeysTest {
         UUID m = fx.owner(t);
         UUID key = UUID.randomUUID();
         TenantTx own = new TenantTx(new DriverManagerDataSource(TestDb.get().jdbcUrl(), "jewel_app", "app"));
+        CountDownLatch begun = new CountDownLatch(1);
         CompletableFuture<Begin> first = CompletableFuture.supplyAsync(() -> own.run(t, c -> {
             Begin b = keys.begin(c, t, m, key, "POST /payments", body("a"));
+            begun.countDown();
             sleep(800); // the work takes a while; the second request must wait for this commit
             keys.complete(c, t, m, key, 201, "{\"n\":1}");
             return b;
         }));
-        sleep(200);
+        assertThat(begun.await(20, TimeUnit.SECONDS)).isTrue(); // on a busy computer the second could else overtake the first
         CompletableFuture<Begin> second = CompletableFuture.supplyAsync(
                 () -> own.run(t, c -> keys.begin(c, t, m, key, "POST /payments", body("a"))));
         assertThat(first.get()).isInstanceOf(Fresh.class);
