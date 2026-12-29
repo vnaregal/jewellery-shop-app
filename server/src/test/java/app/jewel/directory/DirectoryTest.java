@@ -51,6 +51,12 @@ abstract class DirectoryTest extends BillingTest {
                 "duplicateVersion", duplicate.path("version").asInt());
     }
 
+    /** By the owner, with the version this answer shows. */
+    protected Response hide(JsonNode customer) {
+        return saveNew(CUSTOMERS + "/" + text(customer, "id") + "/hide", shop.owner(),
+                body(customer.path("version").asInt(), "reason", "Asked for it"));
+    }
+
     /** Merges them as they are now. */
     protected JsonNode merged(JsonNode kept, JsonNode duplicate) {
         Response r = merge(person(kept), person(duplicate));

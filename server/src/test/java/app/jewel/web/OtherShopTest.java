@@ -32,6 +32,7 @@ class OtherShopTest extends HttpTest {
 
     private Shop theirs;
     private String theirGoldsmith;
+    private UUID theirCustomer;
 
     private UUID first(String table) {
         return db.sql("select id from " + table + " where tenant_id = :t order by id limit 1").param("t", theirs.id())
@@ -43,10 +44,11 @@ class OtherShopTest extends HttpTest {
         Map<String, Try> out = new LinkedHashMap<>();
         out.put("PATCH /users/{id}", new Try("/users/" + staff, body(0, "name", "Changed")));
         out.put("POST /users/{id}/sign-out", new Try("/users/" + staff + "/sign-out", null));
-        out.put("GET /customers/{id}", new Try("/customers/" + first("customer"), null));
-        out.put("PATCH /customers/{id}", new Try("/customers/" + first("customer"), body(0, "name", "Changed")));
+        out.put("GET /customers/{id}", new Try("/customers/" + theirCustomer, null));
+        out.put("PATCH /customers/{id}", new Try("/customers/" + theirCustomer, body(0, "name", "Changed")));
         out.put("POST /customers/{id}/merge", new Try("/customers/" + fx.customer(theirs.id()) + "/merge",
                 body(0, "duplicateId", fx.customer(theirs.id()).toString(), "duplicateVersion", 0)));
+        out.put("POST /customers/{id}/hide", new Try("/customers/" + fx.customer(theirs.id()) + "/hide", body(0, "reason", "Asked for it")));
         out.put("GET /orders/{id}", new Try(path(draft(1)), null));
         out.put("PATCH /orders/{id}", new Try(path(draft(1)), body(1)));
         JsonNode toBook = draft(1);
@@ -89,7 +91,7 @@ class OtherShopTest extends HttpTest {
 
     /** A new order of theirs. Each call gets its own, so that one call does not get in the way of the next. */
     private JsonNode draft(int items) {
-        Response r = save(API + "/orders", theirs.owner(), UUID.randomUUID(), Map.of("customerId", first("customer").toString(),
+        Response r = save(API + "/orders", theirs.owner(), UUID.randomUUID(), Map.of("customerId", theirCustomer.toString(),
                 "items", Collections.nCopies(items, item())));
         assertThat(r.status()).as(r.body()).isEqualTo(201);
         return r.json();
@@ -161,7 +163,7 @@ class OtherShopTest extends HttpTest {
         Shop mine = newShop();
         theirs = newShop();
         fx.customer(mine.id());
-        fx.customer(theirs.id());
+        theirCustomer = fx.customer(theirs.id());
         db.sql("insert into plan (id, name, monthly_price) values (:p, cast(:p as text), 1)")
                 .param("p", theirs.id()).update();
         db.sql("insert into subscription (tenant_id, plan_id, starts_on, ends_on, recorded_by) "
@@ -187,9 +189,8 @@ class OtherShopTest extends HttpTest {
         before = everything(theirs.id());
         // One of mine and one of theirs is not enough, in either place.
         UUID my = db.sql("select id from customer where tenant_id = :t").param("t", mine.id()).query(UUID.class).single();
-        String theirCustomer = first("customer").toString();
         refused(save(API + "/customers/" + my + "/merge", mine.owner(), UUID.randomUUID(),
-                body(0, "duplicateId", theirCustomer, "duplicateVersion", 0)), 404, "NOT_FOUND");
+                body(0, "duplicateId", theirCustomer.toString(), "duplicateVersion", 0)), 404, "NOT_FOUND");
         refused(save(API + "/customers/" + theirCustomer + "/merge", mine.owner(), UUID.randomUUID(),
                 body(0, "duplicateId", my.toString(), "duplicateVersion", 0)), 404, "NOT_FOUND");
         Map<String, Map<String, Object>> withAJob = Map.of(

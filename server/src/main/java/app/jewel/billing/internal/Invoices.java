@@ -134,10 +134,13 @@ public class Invoices {
     public void cancel(JdbcClient tx, Principal person, UUID id, Fields f) {
         String reason = Payments.neededReason(f);
         UUID jobId = store.find(tx, id).orElseThrow(ApiException::notFound).jobId();
-        jobs.lock(tx, jobId);
+        UUID customer = jobs.lock(tx, jobId).customerId();
         Bill bill = store.find(tx, id).orElseThrow();
         if (!bill.active()) {
             throw MoneyRules.stepNotAllowed();
+        }
+        if (customers.hidden(tx, customer)) {
+            throw new ApiException(409, "CUSTOMER_HIDDEN");
         }
         LocalDate last = bill.invoiceDate().plusDays(settings.forBill(tx).cancelDays());
         if (days.today(tx, person.tenantId()).isAfter(last)) {

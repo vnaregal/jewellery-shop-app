@@ -113,6 +113,15 @@ public class CustomerStore {
                 .param("inUse", inUse).param("closed", closed).update();
     }
 
+    /** How many records were changed. */
+    public int erase(JdbcClient tx, UUID id, String name, Instant at) {
+        return tx.sql("""
+                update customer set name = :name, mobile = null, address = null, delivery_address = null, state_code = null,
+                    email = null, pan = null, gstin = null, message_consent_at = null, hidden_at = :at, version = version + 1
+                where id = :id or merged_into_id = :id
+                """).param("name", name).param("at", DbTime.of(at)).param("id", id).update();
+    }
+
     public Map<UUID, String> names(JdbcClient tx, Collection<UUID> ids) {
         Map<UUID, String> out = new HashMap<>();
         tx.sql("select id, name from customer where id = any(:ids)").param("ids", ids.toArray(UUID[]::new))

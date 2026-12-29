@@ -859,6 +859,36 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /customers/{id}/hide:
+    post:
+      operationId: hideCustomer
+      summary: Erase a customer's personal details
+      description: Cannot be undone. Refused while the customer has open orders, a rupee or more owed either way, or an order without a bill. Issued bills keep their copy for the years the law asks for.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerHide" }
+            example: {"version":0,"reason":"The customer asked for it"}
+      responses:
+        "200":
+          description: What is left
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Hidden customer","mobile":null,"address":null,"deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":false,"messageConsentAt":null,"mergedIntoId":null,"hidden":true,"version":1,"warnings":[]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
   /calculations/preview:
     post:
       operationId: previewPrice
@@ -1697,6 +1727,10 @@ components:
               value: {"code":"HAS_REFUND","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             CUSTOMER_CLOSED:
               value: {"code":"CUSTOMER_CLOSED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            CUSTOMER_HIDDEN:
+              value: {"code":"CUSTOMER_HIDDEN","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            JOBS_OPEN:
+              value: {"code":"JOBS_OPEN","status":409,"params":{"jobs":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":"ORD-1001"},{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","number":null}]},"fields":{},"requestId":"4f1c9a7be02d5836"}
             HSN_MISSING:
               value: {"code":"HSN_MISSING","status":409,"params":{"categories":["Chain"]},"fields":{},"requestId":"4f1c9a7be02d5836"}
             STEP_NOT_ALLOWED:
@@ -1847,6 +1881,8 @@ components:
             - ALREADY_REVERSED
             - HAS_REFUND
             - CUSTOMER_CLOSED
+            - CUSTOMER_HIDDEN
+            - JOBS_OPEN
             - REFUND_TOO_HIGH
             - HSN_MISSING
             - CANCEL_TIME_OVER
@@ -1878,6 +1914,18 @@ components:
             most: { $ref: "#/components/schemas/Money" }
             lastRate: { $ref: "#/components/schemas/Money" }
             limit: { $ref: "#/components/schemas/Money" }
+            jobs:
+              type: array
+              description: The oldest orders that must be finished first. An estimate has no number.
+              minItems: 1
+              maxItems: 10
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, number]
+                properties:
+                  id: { type: string, format: uuid }
+                  number: { type: [string, "null"] }
             carats: { type: array, items: { type: string }, minItems: 1 }
             categories: { type: array, items: { type: string }, minItems: 1, description: Ornament types without an HSN code. }
             date: { type: string, format: date }
@@ -2367,6 +2415,13 @@ components:
         version: { $ref: "#/components/schemas/Version" }
         duplicateId: { type: string, format: uuid, description: The record to close. }
         duplicateVersion: { $ref: "#/components/schemas/Version" }
+
+    CustomerHide:
+      type: object
+      required: [version, reason]
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        reason: { type: string, minLength: 1, maxLength: 500 }
 
     WeightTyped:
       type: string

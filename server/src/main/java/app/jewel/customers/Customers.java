@@ -2,6 +2,7 @@ package app.jewel.customers;
 
 import app.jewel.customers.internal.CustomerStore;
 import app.jewel.shared.error.ApiException;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,9 @@ public class Customers {
     /** A customer nobody else can change or give new work now. {@code open} means neither merged nor hidden. */
     public record Locked(UUID id, int version, boolean open) {
     }
+
+    /** Instead of the name of a customer whose details were erased. */
+    public static final String HIDDEN_NAME = "Hidden customer";
 
     private final CustomerStore store;
 
@@ -73,6 +77,16 @@ public class Customers {
             throw ApiException.versionChanged();
         }
         store.closeInto(tx, duplicateId, keptId);
+    }
+
+    /** Erases the details, also in the records merged into this one, and returns how many those were. */
+    public int erase(JdbcClient tx, UUID id, Instant at) {
+        return store.erase(tx, id, HIDDEN_NAME, at) - 1;
+    }
+
+    /** The details were erased, so no new bill can be made. */
+    public boolean hidden(JdbcClient tx, UUID id) {
+        return store.find(tx, id).orElseThrow(ApiException::notFound).hidden();
     }
 
     /** One customer, without warnings. */
