@@ -129,6 +129,26 @@ public class Invoices {
         return id;
     }
 
+    /** Its number stays used. The payments belong to the job, so they count towards the next bill (FR-INV-05, 07). */
+    public void cancel(JdbcClient tx, Principal person, UUID id, Fields f) {
+        String reason = Payments.neededReason(f);
+        UUID jobId = store.find(tx, id).orElseThrow(ApiException::notFound).jobId();
+        jobs.lock(tx, jobId);
+        Bill bill = store.find(tx, id).orElseThrow();
+        if (!bill.active()) {
+            throw MoneyRules.stepNotAllowed();
+        }
+        LocalDate last = bill.invoiceDate().plusDays(settings.forBill(tx).cancelDays());
+        if (days.today(tx, person.tenantId()).isAfter(last)) {
+            throw new ApiException(409, "CANCEL_TIME_OVER", Map.of("date", last));
+        }
+        if (!store.cancel(tx, id, reason, person.membershipId(), clock.instant())) {
+            throw MoneyRules.stepNotAllowed();
+        }
+        audit.record(tx, person.tenantId(), person.membershipId(), "BILL_CANCELLED", "invoice", id,
+                Map.of("status", "ISSUED"), Map.of("status", "CANCELLED", "number", bill.number(), "total", bill.total()), reason);
+    }
+
     /** A tax invoice shows an HSN code for each line, and the customer's address (FR-INV-09). */
     private static void completeForGst(List<BillItem> items, BillCustomer customer, Acknowledged answers) {
         List<String> without = items.stream().filter(i -> i.hsn() == null).map(BillItem::name).distinct().toList();

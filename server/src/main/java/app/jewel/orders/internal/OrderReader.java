@@ -1,6 +1,7 @@
 package app.jewel.orders.internal;
 
 import app.jewel.jobs.PriceView;
+import app.jewel.billing.Bills;
 import app.jewel.customers.Customers;
 import app.jewel.jobs.Calculations;
 import app.jewel.jobs.Job;
@@ -32,6 +33,7 @@ import org.springframework.stereotype.Component;
 public class OrderReader {
 
     private final Jobs jobs;
+    private final Bills bills;
     private final ItemStore items;
     private final Calculations calculations;
     private final Work work;
@@ -39,9 +41,10 @@ public class OrderReader {
     private final Customers customers;
     private final ShopLists lists;
 
-    OrderReader(Jobs jobs, ItemStore items, Calculations calculations, Work work, Members members, Customers customers,
+    OrderReader(Jobs jobs, Bills bills, ItemStore items, Calculations calculations, Work work, Members members, Customers customers,
             ShopLists lists) {
         this.jobs = jobs;
+        this.bills = bills;
         this.items = items;
         this.calculations = calculations;
         this.work = work;
@@ -81,6 +84,8 @@ public class OrderReader {
         return new OrderView(job.id(), job.number(), job.status(), job.version(), job.customerId(),
                 customers.names(tx, List.of(job.customerId())).get(job.customerId()), job.businessDate(), job.bookedAt(),
                 job.bookedAt() != null, job.statusReason(), views, jobs.balance(tx, orderId),
+                job.retained(), bills.active(tx, orderId)
+                        .map(b -> new OrderView.Bill(b.id(), b.number(), b.date(), b.total())).orElse(null),
                 steps.stream().filter(s -> s.itemId() == null || itemIds.contains(s.itemId()))
                         .map(s -> new Event(s.itemId(), s.oldStatus(), s.newStatus(), s.note(), names.get(s.by()), s.at()))
                         .toList());

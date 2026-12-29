@@ -57,6 +57,7 @@ class OtherShopTest extends HttpTest {
         out.put("PATCH /orders/{id}/items/{itemId}", new Try(itemPath(booked(1)), body(1, "designNotes", "Changed")));
         out.put("POST /orders/{id}/items/{itemId}/estimates", new Try(itemPath(booked(1)) + "/estimates", body(1, "grossWeight", "11")));
         out.put("POST /orders/{id}/items/{itemId}/cancel", new Try(itemPath(booked(2)) + "/cancel", body(1, "reason", "No")));
+        out.put("POST /invoices/{id}/cancel", new Try("/invoices/" + billed() + "/cancel", fields("reason", "Wrong")));
         out.put("GET /invoices/{id}", new Try("/invoices/" + billed(), null));
         // After the calls that add items, which need an active type and carat.
         out.put("PATCH /settings/carats/{id}", new Try("/settings/carats/" + first("carat"), body(0, "active", false)));

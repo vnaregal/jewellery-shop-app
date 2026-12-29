@@ -2,6 +2,7 @@ package app.jewel.orders.internal;
 
 import app.jewel.jobs.PriceView;
 import app.jewel.audit.Audit;
+import app.jewel.billing.Bills;
 import app.jewel.billing.DocType;
 import app.jewel.billing.Numbering;
 import app.jewel.customers.Customers;
@@ -58,6 +59,7 @@ public class Orders {
     private static final String CANCELLED = "CANCELLED";
 
     private final Jobs jobs;
+    private final Bills bills;
     private final ItemStore store;
     private final Calculations calculations;
     private final ChargeRules rules;
@@ -73,9 +75,10 @@ public class Orders {
     private final Clock clock;
     private final Numbering numbering = new Numbering();
 
-    Orders(Jobs jobs, ItemStore store, Calculations calculations, ChargeRules rules, ShopLists lists, Rates rates,
+    Orders(Jobs jobs, Bills bills, ItemStore store, Calculations calculations, ChargeRules rules, ShopLists lists, Rates rates,
             ItemTax tax, Customers customers, StartWork startWork, Work work, Members members, ShopDay days, Audit audit, Clock clock) {
         this.jobs = jobs;
+        this.bills = bills;
         this.store = store;
         this.calculations = calculations;
         this.rules = rules;
@@ -230,6 +233,7 @@ public class Orders {
         int version = f.version();
         ItemRequest wanted = lists.reader(tx).forOrder(f, null, null);
         f.check();
+        bills.requireNone(tx, orderId);
         requireVersion(version, open.job.version());
         requireStatus(open.job, BOOKED, IN_PROGRESS, READY);
         if (open.active().size() >= ShopLists.MOST_ITEMS) {
@@ -316,6 +320,7 @@ public class Orders {
         Open open = open(tx, orderId);
         requireVersion(version, open.job.version());
         requireStatus(open.job, DRAFT, BOOKED, IN_PROGRESS, READY);
+        bills.requireNone(tx, orderId);
         for (Item i : open.active()) {
             change(tx, i, i.cancelledWith(reason));
             jobs.step(tx, person.tenantId(), orderId, i.id(), i.status(), CANCELLED, null, person.membershipId());
@@ -344,7 +349,7 @@ public class Orders {
     }
 
     /**
-     * The only way to change one item. It locks the order, checks the item's version, runs the change, and then sets the
+     * The only way to change one item. It locks the order, checks that no bill is active, checks the item's version, runs the change, and then sets the
      * order's status and total from all its items. The version of the order goes up only when one of these two changes,
      * and with every change of a draft, which is also saved as a whole.
      */
@@ -355,6 +360,7 @@ public class Orders {
         Open open = open(tx, orderId);
         Item now = open.item(itemId);
         requireHis(tx, person, itemId); // again: somebody may have taken it away while this call waited
+        bills.requireNone(tx, orderId);
         requireVersion(version, now.version());
         boolean draft = open.job.status().equals(DRAFT);
         if (!draft || !alsoInDraft) {

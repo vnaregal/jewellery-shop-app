@@ -9,8 +9,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -69,6 +71,25 @@ public class InvoiceStore {
     public List<Bill> ofJob(JdbcClient tx, UUID jobId) {
         return tx.sql("select * from invoice where job_id = :job order by issued_at desc, id desc").param("job", jobId)
                 .query(this::row).list();
+    }
+
+    public Optional<Bill> active(JdbcClient tx, UUID jobId) {
+        return tx.sql("select * from invoice where job_id = :job and status = 'ISSUED'").param("job", jobId)
+                .query(this::row).optional();
+    }
+
+    /** Jobs that had a bill and have none now. */
+    public Set<UUID> withoutActive(JdbcClient tx) {
+        return new HashSet<>(tx.sql("select job_id from invoice group by job_id having bool_and(status <> 'ISSUED')")
+                .query(UUID.class).list());
+    }
+
+    /** False when it was no longer active. */
+    public boolean cancel(JdbcClient tx, UUID id, String reason, UUID by, Instant at) {
+        return tx.sql("""
+                update invoice set status = 'CANCELLED', cancelled_at = :at, cancelled_by = :by, cancel_reason = :reason
+                where id = :id and status = 'ISSUED'
+                """).param("at", DbTime.of(at)).param("by", by).param("reason", reason).param("id", id).update() == 1;
     }
 
     public List<Line> lines(JdbcClient tx, UUID invoiceId) {

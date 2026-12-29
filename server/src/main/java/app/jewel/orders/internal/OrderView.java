@@ -11,7 +11,11 @@ import java.util.UUID;
 /** An order as owner and staff see it (LLD 8.5, 8.9). A goldsmith gets a {@code WorkView}. */
 public record OrderView(UUID id, String number, String status, int version, UUID customerId, String customerName,
         LocalDate businessDate, Instant bookedAt, boolean rateLocked, String cancelReason, List<ItemView> items,
-        Balance balance, List<Event> events) {
+        Balance balance, BigDecimal retainedAmount, Bill bill, List<Event> events) {
+
+    /** The active bill. */
+    public record Bill(UUID id, String number, LocalDate date, BigDecimal total) {
+    }
 
     public record ItemView(UUID id, int lineNo, UUID categoryId, String category, String categoryKn, UUID caratId,
             String carat, String description, String designNotes, LocalDate promisedOn, String status,

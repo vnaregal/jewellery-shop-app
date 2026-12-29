@@ -8,6 +8,7 @@ import app.jewel.customers.Customers;
 import app.jewel.jobs.Job;
 import app.jewel.jobs.Jobs;
 import app.jewel.setup.Members;
+import app.jewel.shared.error.ApiException;
 import app.jewel.shared.input.Fields;
 import app.jewel.shared.input.Fields.Need;
 import app.jewel.shared.input.Patterns;
@@ -77,6 +78,15 @@ public class Payments {
         after.put("panGiven", pan == null ? null : true);
         audit.record(tx, person.tenantId(), person.membershipId(), "PAYMENT_TAKEN", "payment", saved.id(), null, after, null);
         return saved;
+    }
+
+    static String neededReason(Fields f) {
+        String reason = f.address("reason", null, 500, Need.OPTIONAL);
+        f.check();
+        if (reason == null) {
+            throw new ApiException(422, "REASON_NEEDED");
+        }
+        return reason;
     }
 
     /** More than zero. */

@@ -146,6 +146,45 @@ class NumberingTest {
         assertThat(last).isEqualTo(30);
     }
 
+    /** Otherwise one bill can wait until a whole busy queue has passed it, and fail at the time limit of the database. */
+    @Test
+    void whoComesFirstIsServedFirst() throws Exception {
+        UUID t = fx.tenant();
+        TenantTx concurrent = new TenantTx(new PerCallDataSource());
+        JdbcClient watch = JdbcClient.create(TestDb.get().owner());
+        List<Future<Long>> waiting = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(12)) {
+            concurrent.run(t, first -> {
+                numbering.next(first, t, DocType.INVOICE, "26-27");
+                for (int i = 0; i < 12; i++) {
+                    var process = new java.util.concurrent.CompletableFuture<Integer>();
+                    waiting.add(pool.submit(() -> concurrent.run(t, c -> {
+                        process.complete(c.sql("select pg_backend_pid()").query(Integer.class).single());
+                        long n = numbering.next(c, t, DocType.INVOICE, "26-27");
+                        c.sql("select pg_sleep(0.02)").query().singleRow();
+                        return n;
+                    })));
+                    untilItWaits(watch, process.join());
+                }
+                return null;
+            });
+            List<Long> numbers = new ArrayList<>();
+            for (Future<Long> f : waiting) {
+                numbers.add(f.get(30, java.util.concurrent.TimeUnit.SECONDS));
+            }
+            assertThat(numbers).containsExactlyElementsOf(java.util.stream.LongStream.rangeClosed(2, 13).boxed().toList());
+        }
+    }
+
+    private static void untilItWaits(JdbcClient watch, int process) {
+        long end = System.nanoTime() + 20_000_000_000L;
+        while (!watch.sql("select exists (select from pg_locks where pid = :p and not granted)").param("p", process)
+                .query(Boolean.class).single()) {
+            assertThat(System.nanoTime()).as("still not waiting").isLessThan(end);
+            Thread.onSpinWait();
+        }
+    }
+
     /** A data source that opens a fresh connection per call, so 40 threads really run side by side. */
     static final class PerCallDataSource extends DriverManagerDataSource {
         PerCallDataSource() {

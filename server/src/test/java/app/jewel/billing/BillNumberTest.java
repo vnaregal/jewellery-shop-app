@@ -13,10 +13,7 @@ import tools.jackson.databind.JsonNode;
 
 class BillNumberTest extends BillingTest {
 
-    /**
-     * AC-12: no repeat, and a bill that fails leaves no gap. The first bills after a start are slow, and a slow computer
-     * would then reach the time limit of the database, so three bills go before.
-     */
+    /** AC-12: no repeat, and a bill that fails leaves no gap. Three bills go before, because the first ones after a start are slow. */
     @Test
     void fortyAtTheSameMoment() {
         for (int i = 0; i < 3; i++) {

@@ -1,0 +1,41 @@
+package app.jewel.billing;
+
+import app.jewel.billing.internal.InvoiceStore;
+import app.jewel.shared.error.ApiException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/** What the modules that sell something must know about its bill. */
+@Component
+public class Bills {
+
+    public record Active(UUID id, String number, LocalDate date, BigDecimal total) {
+    }
+
+    private final InvoiceStore store;
+
+    Bills(InvoiceStore store) {
+        this.store = store;
+    }
+
+    public Optional<Active> active(JdbcClient tx, UUID jobId) {
+        return store.active(tx, jobId).map(b -> new Active(b.id(), b.number(), b.invoiceDate(), b.total()));
+    }
+
+    /** Every change of a job calls this first, with the job locked: what is on a bill stays as it is. */
+    public void requireNone(JdbcClient tx, UUID jobId) {
+        if (active(tx, jobId).isPresent()) {
+            throw new ApiException(409, "BILL_ACTIVE");
+        }
+    }
+
+    /** Jobs that had a bill and have none now. */
+    public Set<UUID> toBillAgain(JdbcClient tx) {
+        return store.withoutActive(tx);
+    }
+}

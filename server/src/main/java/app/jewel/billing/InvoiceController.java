@@ -86,4 +86,16 @@ class InvoiceController {
         return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
                 "POST /invoices", body, 201, () -> invoices.view(tx, invoices.issue(tx, person, f))));
     }
+
+    @RequiresRole(Role.OWNER)
+    @PostMapping("/{id}/cancel")
+    ResponseEntity<String> cancel(@PathVariable UUID id, @RequestHeader(name = RequestKey.HEADER, required = false) String key,
+            @RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
+        Fields f = Fields.of(body);
+        return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
+                "POST /invoices/" + id + "/cancel", body, 200, () -> {
+                    invoices.cancel(tx, person, id, f);
+                    return invoices.view(tx, id);
+                }));
+    }
 }
