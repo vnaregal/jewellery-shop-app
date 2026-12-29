@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
@@ -19,10 +18,11 @@ class OtherShopTest extends HttpTest {
 
     private static final String API = "/api/v1";
     private static final List<String> TABLES =
-            List.of("carat", "category", "membership", "customer", "daily_rate", "shop_settings", "audit_log");
+            List.of("carat", "category", "membership", "customer", "daily_rate", "shop_settings", "audit_log",
+                    "job", "order_item", "price_calculation", "estimate_version", "assignment", "progress_event", "request_key");
 
-    /** One call: the row whose ID it takes, and a body that is good for a new row. */
-    private record Try(Supplier<UUID> id, Map<String, Object> body) {
+    /** One call: its real path, and a body that is good for the row in it. */
+    private record Try(String path, Map<String, Object> body) {
     }
 
     private Shop theirs;
@@ -35,13 +35,30 @@ class OtherShopTest extends HttpTest {
     private Map<String, Try> tries() {
         UUID staff = addMember(theirs.id(), "STAFF").id();
         Map<String, Try> out = new LinkedHashMap<>();
-        out.put("PATCH /settings/carats/{id}", new Try(() -> first("carat"), body(0, "active", false)));
-        out.put("PATCH /settings/categories/{id}", new Try(() -> first("category"), body(0, "active", false)));
-        out.put("PATCH /users/{id}", new Try(() -> staff, body(0, "name", "Changed")));
-        out.put("POST /users/{id}/sign-out", new Try(() -> staff, null));
-        out.put("GET /customers/{id}", new Try(() -> first("customer"), null));
-        out.put("PATCH /customers/{id}", new Try(() -> first("customer"), body(0, "name", "Changed")));
+        out.put("PATCH /settings/carats/{id}", new Try("/settings/carats/" + first("carat"), body(0, "active", false)));
+        out.put("PATCH /settings/categories/{id}", new Try("/settings/categories/" + first("category"), body(0, "active", false)));
+        out.put("PATCH /users/{id}", new Try("/users/" + staff, body(0, "name", "Changed")));
+        out.put("POST /users/{id}/sign-out", new Try("/users/" + staff + "/sign-out", null));
+        out.put("GET /customers/{id}", new Try("/customers/" + first("customer"), null));
+        out.put("PATCH /customers/{id}", new Try("/customers/" + first("customer"), body(0, "name", "Changed")));
+        out.put("GET /orders/{id}", new Try("/orders/" + draft(), null));
+        out.put("PATCH /orders/{id}", new Try("/orders/" + draft(), body(1)));
         return out;
+    }
+
+    /** A new order of theirs. Each call gets its own, so that one call does not get in the way of the next. */
+    private String draft() {
+        Response r = save(API + "/orders", theirs.owner(), UUID.randomUUID(), Map.of("customerId", first("customer").toString(),
+                "items", List.of(Map.of("categoryId", first("category").toString(), "caratId", first("carat").toString(),
+                        "description", "Chain", "grossWeight", "10"))));
+        assertThat(r.status()).as(r.body()).isEqualTo(201);
+        return r.json().path("id").asString("");
+    }
+
+    private Response tried(String call, Try t, String token) {
+        String method = call.substring(0, call.indexOf(' '));
+        String body = t.body() == null ? null : JSON.writeValueAsString(t.body());
+        return send(method, API + t.path(), token, body, Map.of("Idempotency-Key", UUID.randomUUID().toString()));
     }
 
     private List<String> everything(UUID shop) {
@@ -64,6 +81,12 @@ class OtherShopTest extends HttpTest {
         theirs = newShop();
         fx.customer(mine.id());
         fx.customer(theirs.id());
+        db.sql("insert into plan (id, name, monthly_price) values (:p, cast(:p as text), 1)")
+                .param("p", theirs.id()).update();
+        db.sql("insert into subscription (tenant_id, plan_id, starts_on, ends_on, recorded_by) "
+                + "values (:t, :t, date '2020-01-01', date '2099-12-31', :t)").param("t", theirs.id()).update();
+        assertThat(call("POST", API + "/rates", theirs.owner(), Map.of("caratId", first("carat").toString(), "rate", "11000"))
+                .status()).isEqualTo(201);
         Map<String, Try> tries = tries();
         Set<String> documented = Contract.get().calls(false).stream()
                 .filter(c -> c.contains("{") && !c.contains("/platform/")).collect(Collectors.toSet());
@@ -72,9 +95,7 @@ class OtherShopTest extends HttpTest {
         List<String> before = everything(theirs.id());
         List<String> mineBefore = everything(mine.id());
         tries.forEach((call, t) -> {
-            String[] p = call.split(" ");
-            String path = API + p[1].replace("{id}", t.id().get().toString());
-            Response r = call(p[0], path, mine.owner(), t.body());
+            Response r = tried(call, t, mine.owner());
             assertThat(r.status() + r.code()).as(call + " " + r.body()).isEqualTo("404NOT_FOUND");
         });
         refused(call("POST", API + "/rates", mine.owner(),
@@ -85,9 +106,8 @@ class OtherShopTest extends HttpTest {
 
         // The same calls work for the shop the rows belong to, so the bodies above are good.
         tries.forEach((call, t) -> {
-            String[] p = call.split(" ");
-            Response r = call(p[0], API + p[1].replace("{id}", t.id().get().toString()), theirs.owner(), t.body());
-            assertThat(r.status()).as(call + " " + r.body()).isIn(200, 204);
+            Response r = tried(call, t, theirs.owner());
+            assertThat(r.status()).as(call + " " + r.body()).isIn(200, 201, 204);
         });
     }
 

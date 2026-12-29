@@ -39,7 +39,7 @@ class RolesTest extends HttpTest {
                 "POST /settings/tax-rules", "GET /users", "POST /users", "PATCH /users/{id}", "POST /users/{id}/sign-out");
         allow(OWNER_AND_STAFF, "GET /settings/carats", "GET /settings/categories", "GET /rates", "POST /rates",
                 "GET /rates/current", "GET /customers", "POST /customers", "GET /customers/{id}", "PATCH /customers/{id}",
-                "POST /calculations/preview");
+                "POST /calculations/preview", "POST /orders", "GET /orders/{id}", "PATCH /orders/{id}");
     }
 
     @Test
@@ -61,7 +61,7 @@ class RolesTest extends HttpTest {
                 return; // SessionTest and BlockedShopTest use these with every kind of person
             }
             String method = call.substring(0, call.indexOf(' '));
-            String path = call.substring(call.indexOf(' ') + 1).replace("{id}", UUID.randomUUID().toString());
+            String path = call.substring(call.indexOf(' ') + 1).replaceAll("\\{[a-zA-Z]+}", UUID.randomUUID().toString());
             tokens.forEach((role, token) -> {
                 Response r = call(method, path, token, method.equals("GET") ? null : Map.of());
                 if (allowed.contains(role)) {

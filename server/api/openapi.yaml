@@ -856,6 +856,82 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /orders:
+    post:
+      operationId: createOrder
+      summary: Make an estimate
+      description: A draft at today's rates. Nothing is locked until it is booked.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderNew" }
+            example: {"customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","items":[{"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","grossWeight":"10.500","stoneWeight":"0.500","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","value":"2000"}],"description":"Rope chain","designNotes":"Hook clasp","promisedOn":"2027-01-10"}]}
+      responses:
+        "201":
+          description: The draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":null,"status":"DRAFT","version":1,"customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","businessDate":"2026-12-29","bookedAt":null,"rateLocked":false,"cancelReason":null,"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","lineNo":1,"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","category":"Chain","categoryKn":"ಸರ","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","description":"Rope chain","designNotes":null,"promisedOn":"2027-01-10","status":"PENDING","lockedRate":null,"lockedAt":null,"goldsmithId":null,"goldsmith":null,"huid":null,"cancelReason":null,"version":0,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"finalPrice":null,"estimates":[{"versionNo":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"reason":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"0.00","due":"118862.00"},"events":[{"itemId":null,"oldStatus":null,"newStatus":"DRAFT","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+  /orders/{id}:
+    get:
+      operationId: readOrder
+      summary: One order
+      description: With prices, earlier estimates and steps.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":null,"status":"DRAFT","version":1,"customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","businessDate":"2026-12-29","bookedAt":null,"rateLocked":false,"cancelReason":null,"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","lineNo":1,"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","category":"Chain","categoryKn":"ಸರ","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","description":"Rope chain","designNotes":null,"promisedOn":"2027-01-10","status":"PENDING","lockedRate":null,"lockedAt":null,"goldsmithId":null,"goldsmith":null,"huid":null,"cancelReason":null,"version":0,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"finalPrice":null,"estimates":[{"versionNo":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"reason":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"0.00","due":"118862.00"},"events":[{"itemId":null,"oldStatus":null,"newStatus":"DRAFT","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
+    patch:
+      operationId: changeDraft
+      summary: Change a draft
+      description: Items with an `id` are changed, those without are added, and those left out are removed. Without `items`, all stay. Every price becomes today's.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DraftChange" }
+            example: {"version":1,"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","grossWeight":"10.900"},{"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","grossWeight":"10.500","stoneWeight":"0.500","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","value":"2000"}],"description":"Rope chain","designNotes":"Hook clasp","promisedOn":"2027-01-10"}]}
+      responses:
+        "200":
+          description: The draft now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","number":null,"status":"DRAFT","version":1,"customerId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","businessDate":"2026-12-29","bookedAt":null,"rateLocked":false,"cancelReason":null,"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","lineNo":1,"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","category":"Chain","categoryKn":"ಸರ","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","carat":"22K","description":"Rope chain","designNotes":null,"promisedOn":"2027-01-10","status":"PENDING","lockedRate":null,"lockedAt":null,"goldsmithId":null,"goldsmith":null,"huid":null,"cancelReason":null,"version":0,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"finalPrice":null,"estimates":[{"versionNo":1,"price":{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"},"reason":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}],"balance":{"estimated":true,"billTotal":"118862.00","netPayments":"0.00","due":"118862.00"},"events":[{"itemId":null,"oldStatus":null,"newStatus":"DRAFT","note":null,"by":"Suma","at":"2026-12-29T05:12:05Z"}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -899,6 +975,8 @@ components:
               value: {"code":"KEY_REUSED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             RATE_MISSING:
               value: {"code":"RATE_MISSING","status":409,"params":{"carats":["22K","18K"],"date":"2026-12-29"},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            STEP_NOT_ALLOWED:
+              value: {"code":"STEP_NOT_ALLOWED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             GST_RATES_MISSING:
               value: {"code":"GST_RATES_MISSING","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             OWNER_NEEDED:
@@ -949,6 +1027,8 @@ components:
           examples:
             NOT_ALLOWED:
               value: {"code":"NOT_ALLOWED","status":403,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            PLAN_EXPIRED:
+              value: {"code":"PLAN_EXPIRED","status":403,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             OWNER_ONLY:
               value: {"code":"OWNER_ONLY","status":403,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             DISCOUNT_LIMIT:
@@ -1010,6 +1090,7 @@ components:
             - OTP_NEEDED
             - NOT_ALLOWED
             - SHOP_BLOCKED
+            - PLAN_EXPIRED
             - OWNER_ONLY
             - DISCOUNT_LIMIT
             - NOT_FOUND
@@ -1020,6 +1101,7 @@ components:
             - KEY_REUSED
             - RATE_MISSING
             - GST_RATES_MISSING
+            - STEP_NOT_ALLOWED
             - OWNER_NEEDED
             - REASON_NEEDED
             - DISCOUNT_TOO_HIGH
@@ -1620,6 +1702,150 @@ components:
         cgst: { $ref: "#/components/schemas/Money" }
         sgst: { $ref: "#/components/schemas/Money" }
         total: { $ref: "#/components/schemas/Money" }
+
+    ItemStatus:
+      enum: [PENDING, IN_PROGRESS, QUALITY_CHECK, READY, CANCELLED]
+
+    OrderNew:
+      type: object
+      required: [customerId, items]
+      properties:
+        customerId: { type: string, format: uuid }
+        items: { type: array, minItems: 1, maxItems: 30, items: { $ref: "#/components/schemas/ItemNew" } }
+
+    DraftChange:
+      type: object
+      required: [version]
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        customerId: { type: string, format: uuid }
+        items: { type: array, minItems: 1, maxItems: 30, items: { $ref: "#/components/schemas/DraftItem" } }
+
+    ItemNew:
+      type: object
+      required: [categoryId, caratId, description, grossWeight]
+      properties:
+        categoryId: { type: string, format: uuid }
+        caratId: { type: string, format: uuid }
+        description: { type: string, minLength: 1, maxLength: 200 }
+        designNotes: { type: [string, "null"], maxLength: 2000, description: Goldsmiths can read this. }
+        promisedOn: { type: [string, "null"], format: date }
+        grossWeight: { $ref: "#/components/schemas/WeightTyped" }
+        stoneWeight: { $ref: "#/components/schemas/WeightTyped" }
+        otherWeight: { $ref: "#/components/schemas/WeightTyped" }
+        wastageType: { enum: [PERCENT, GRAMS] }
+        wastageValue: { $ref: "#/components/schemas/WeightTyped" }
+        makingRate: { $ref: "#/components/schemas/MoneyTyped" }
+        minMaking: { $ref: "#/components/schemas/MoneyTyped" }
+        stoneValue: { $ref: "#/components/schemas/MoneyTyped" }
+        stones: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/StoneTyped" }, description: "Instead of `stoneValue`, not together with it." }
+        hallmarkCharge: { $ref: "#/components/schemas/MoneyTyped" }
+        otherCharge: { $ref: "#/components/schemas/MoneyTyped" }
+        discountType: { enum: [AMOUNT, PERCENT, null] }
+        discountValue: { $ref: "#/components/schemas/MoneyTyped" }
+        reason: { type: [string, "null"], maxLength: 500, description: Needed when wastage or making differs from the usual charge. }
+
+    DraftItem:
+      type: object
+      description: "With an `id`, only the fields to change. Without one, as `ItemNew`."
+      properties:
+        id: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        caratId: { type: string, format: uuid }
+        description: { type: string, minLength: 1, maxLength: 200 }
+        designNotes: { type: [string, "null"], maxLength: 2000 }
+        promisedOn: { type: [string, "null"], format: date }
+        grossWeight: { $ref: "#/components/schemas/WeightTyped" }
+        stoneWeight: { $ref: "#/components/schemas/WeightTyped" }
+        otherWeight: { $ref: "#/components/schemas/WeightTyped" }
+        wastageType: { enum: [PERCENT, GRAMS] }
+        wastageValue: { $ref: "#/components/schemas/WeightTyped" }
+        makingRate: { $ref: "#/components/schemas/MoneyTyped" }
+        minMaking: { $ref: "#/components/schemas/MoneyTyped" }
+        stoneValue: { $ref: "#/components/schemas/MoneyTyped" }
+        stones: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/StoneTyped" }, description: "Instead of `stoneValue`, not together with it." }
+        hallmarkCharge: { $ref: "#/components/schemas/MoneyTyped" }
+        otherCharge: { $ref: "#/components/schemas/MoneyTyped" }
+        discountType: { enum: [AMOUNT, PERCENT, null] }
+        discountValue: { $ref: "#/components/schemas/MoneyTyped" }
+        reason: { type: [string, "null"], maxLength: 500, description: Needed when wastage or making differs from the usual charge. }
+
+    Order:
+      type: object
+      additionalProperties: false
+      required: [id, number, status, version, customerId, customerName, businessDate, bookedAt, rateLocked, cancelReason, items, balance, events]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: [string, "null"], description: Empty until the order is booked. }
+        status: { enum: [DRAFT, BOOKED, IN_PROGRESS, READY, CANCELLED] }
+        version: { $ref: "#/components/schemas/Version" }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        businessDate: { type: string, format: date, description: "The day it was booked, or made while it is a draft." }
+        bookedAt: { type: [string, "null"], format: date-time }
+        rateLocked: { type: boolean }
+        cancelReason: { type: [string, "null"] }
+        items: { type: array, items: { $ref: "#/components/schemas/OrderItem" } }
+        balance:
+          type: object
+          additionalProperties: false
+          required: [estimated, billTotal, netPayments, due]
+          properties:
+            estimated: { type: boolean, description: True until there is a bill. }
+            billTotal: { $ref: "#/components/schemas/Money" }
+            netPayments: { type: string }
+            due: { type: string }
+        events: { type: array, description: Oldest first., items: { $ref: "#/components/schemas/OrderEvent" } }
+
+    OrderEvent:
+      type: object
+      additionalProperties: false
+      required: [itemId, oldStatus, newStatus, note, by, at]
+      properties:
+        itemId: { type: [string, "null"], format: uuid, description: Empty for a step of the whole order. }
+        oldStatus: { type: [string, "null"], description: The same as `newStatus` for a note without a step. }
+        newStatus: { type: string }
+        note: { type: [string, "null"] }
+        by: { type: string }
+        at: { type: string, format: date-time }
+
+    OrderItem:
+      type: object
+      additionalProperties: false
+      required: [id, lineNo, categoryId, category, categoryKn, caratId, carat, description, designNotes, promisedOn, status, lockedRate, lockedAt, goldsmithId, goldsmith, huid, cancelReason, version, price, finalPrice, estimates]
+      properties:
+        id: { type: string, format: uuid }
+        lineNo: { type: integer, minimum: 1 }
+        categoryId: { type: string, format: uuid }
+        category: { type: string }
+        categoryKn: { type: [string, "null"] }
+        caratId: { type: string, format: uuid }
+        carat: { type: string }
+        description: { type: string }
+        designNotes: { type: [string, "null"] }
+        promisedOn: { type: [string, "null"], format: date }
+        status: { $ref: "#/components/schemas/ItemStatus" }
+        lockedRate: { type: [string, "null"] }
+        lockedAt: { type: [string, "null"], format: date-time }
+        goldsmithId: { type: [string, "null"], format: uuid }
+        goldsmith: { type: [string, "null"] }
+        huid: { type: [string, "null"] }
+        cancelReason: { type: [string, "null"] }
+        version: { $ref: "#/components/schemas/Version" }
+        price: { $ref: "#/components/schemas/Price" }
+        finalPrice: { oneOf: [{ $ref: "#/components/schemas/Price" }, { type: "null" }], description: From the weight of the finished ornament. }
+        estimates: { type: array, description: Oldest first., items: { $ref: "#/components/schemas/Estimate" } }
+
+    Estimate:
+      type: object
+      additionalProperties: false
+      required: [versionNo, price, reason, by, at]
+      properties:
+        versionNo: { type: integer, minimum: 1 }
+        price: { $ref: "#/components/schemas/Price" }
+        reason: { type: [string, "null"] }
+        by: { type: string }
+        at: { type: string, format: date-time }
 
     AppInfo:
       type: object

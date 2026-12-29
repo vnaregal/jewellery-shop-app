@@ -1,0 +1,281 @@
+package app.jewel.orders.internal;
+
+import app.jewel.audit.Audit;
+import app.jewel.customers.Customers;
+import app.jewel.jobs.Calculations;
+import app.jewel.jobs.Job;
+import app.jewel.jobs.Jobs;
+import app.jewel.jobs.Price;
+import app.jewel.jobs.PriceInput;
+import app.jewel.platform.StartWork;
+import app.jewel.pricing.TaxRates;
+import app.jewel.rates.Rates;
+import app.jewel.rates.TodayRate;
+import app.jewel.setup.ItemTax;
+import app.jewel.shared.error.ApiException;
+import app.jewel.shared.input.Fields;
+import app.jewel.shared.input.Fields.Need;
+import app.jewel.shared.time.ShopDay;
+import app.jewel.signin.Principal;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * Every change of an order (LLD 7.1). Each method runs in the caller's transaction and first locks the job, so an order
+ * has one writer at a time.
+ */
+@Component
+public class Orders {
+
+    static final String TYPE = "ORDER";
+    private static final String DRAFT = "DRAFT";
+
+    private final Jobs jobs;
+    private final ItemStore store;
+    private final Calculations calculations;
+    private final ChargeRules rules;
+    private final ShopLists lists;
+    private final Rates rates;
+    private final ItemTax tax;
+    private final Customers customers;
+    private final StartWork startWork;
+    private final ShopDay days;
+    private final Audit audit;
+    private final Clock clock;
+
+    Orders(Jobs jobs, ItemStore store, Calculations calculations, ChargeRules rules, ShopLists lists, Rates rates,
+            ItemTax tax, Customers customers, StartWork startWork, ShopDay days, Audit audit, Clock clock) {
+        this.jobs = jobs;
+        this.store = store;
+        this.calculations = calculations;
+        this.rules = rules;
+        this.lists = lists;
+        this.rates = rates;
+        this.tax = tax;
+        this.customers = customers;
+        this.startWork = startWork;
+        this.days = days;
+        this.audit = audit;
+        this.clock = clock;
+    }
+
+    // ---------------------------------------------------------------- Drafts
+
+    public UUID create(JdbcClient tx, Principal person, Fields f) {
+        UUID customer = f.id("customerId", null);
+        ItemReader reader = lists.reader(tx);
+        List<ItemRequest> wanted = f.list("items", 1, ShopLists.MOST_ITEMS).stream().map(i -> {
+            i.refuse("id");
+            return reader.forOrder(i, null, null);
+        }).toList();
+        f.check();
+        startWork.requireCanStartWork(tx, person.tenantId());
+        customers.requireOpen(tx, customer);
+        LocalDate today = days.today(tx, person.tenantId());
+        wanted.forEach(w -> ItemReader.checkDate(w.promisedOn(), null, today));
+        List<Price> prices = atTodaysRates(tx, person, wanted);
+        checkRules(tx, person, wanted, prices, BigDecimal.ZERO, wanted.stream().anyMatch(w -> discountTyped(w.price(), null)));
+
+        Job job = jobs.create(tx, person.tenantId(), TYPE, customer, DRAFT, person.membershipId());
+        for (int i = 0; i < wanted.size(); i++) {
+            add(tx, person, job.id(), i + 1, wanted.get(i), prices.get(i), null);
+        }
+        jobs.save(tx, job.withTotal(calculations.total(prices)));
+        jobs.step(tx, person.tenantId(), job.id(), null, null, DRAFT, null, person.membershipId());
+        return job.id();
+    }
+
+    /** Items with an ID are changed, the others added, and those left out removed. Every price is today's. */
+    public void changeDraft(JdbcClient tx, Principal person, UUID orderId, Fields f) {
+        Open open = open(tx, orderId);
+        UUID customer = f.id("customerId", open.job.customerId());
+        int version = f.version();
+        List<ItemRequest> wanted = readDraftItems(tx, f, open);
+        f.check();
+        requireVersion(version, open.job.version());
+        requireStatus(open.job, DRAFT);
+        if (!customer.equals(open.job.customerId())) {
+            customers.requireOpen(tx, customer);
+        }
+        LocalDate today = days.today(tx, person.tenantId());
+        wanted.forEach(w -> ItemReader.checkDate(w.promisedOn(), w.id() == null ? null : open.item(w.id()).promisedOn(), today));
+        List<Price> prices = atTodaysRates(tx, person, wanted);
+        checkRules(tx, person, wanted, prices, open.discount(), wanted.stream()
+                .anyMatch(w -> discountTyped(w.price(), w.id() == null ? null : open.price(open.item(w.id())).input())));
+
+        boolean changed = !customer.equals(open.job.customerId());
+        Set<UUID> kept = new HashSet<>();
+        int line = open.items.stream().mapToInt(Item::lineNo).max().orElse(0);
+        for (int i = 0; i < wanted.size(); i++) {
+            ItemRequest w = wanted.get(i);
+            if (w.id() == null) {
+                add(tx, person, orderId, ++line, w, prices.get(i), null);
+                changed = true;
+            } else {
+                kept.add(w.id());
+                Item now = open.item(w.id());
+                changed |= change(tx, now, withEstimate(tx, person, open, now.with(w), prices.get(i), w.reason()));
+            }
+        }
+        for (Item left : open.active()) {
+            if (!kept.contains(left.id())) {
+                changed |= change(tx, left, left.withStatus("CANCELLED"));
+            }
+        }
+        if (changed) {
+            jobs.save(tx, open.job.withCustomer(customer).withTotal(calculations.total(prices)));
+        }
+    }
+
+    private List<ItemRequest> readDraftItems(JdbcClient tx, Fields f, Open open) {
+        if (!f.sent("items")) {
+            return open.active().stream().map(i -> asItIs(i, open.price(i).input())).toList();
+        }
+        ItemReader reader = lists.reader(tx);
+        Set<UUID> seen = new HashSet<>();
+        List<ItemRequest> out = new ArrayList<>();
+        for (Fields i : f.list("items", 1, ShopLists.MOST_ITEMS)) {
+            UUID id = i.id("id", null, Need.OPTIONAL);
+            if (id != null && !seen.add(id)) {
+                i.invalid("id");
+            }
+            Item now = id == null ? null : open.active().stream().filter(x -> x.id().equals(id)).findFirst()
+                    .orElseThrow(ApiException::notFound);
+            out.add(reader.forOrder(i, now, now == null ? null : open.price(now).input()));
+        }
+        return out;
+    }
+
+    private static ItemRequest asItIs(Item i, PriceInput price) {
+        return new ItemRequest(i.id(), i.categoryId(), i.caratId(), i.description(), i.designNotes(), i.promisedOn(), price,
+                Charges.of(price), null);
+    }
+
+    // --------------------------------------------------------------- Shared
+
+    /** A locked order with its items and the price of each that counts now. */
+    private final class Open {
+
+        private final Job job;
+        private final List<Item> items;
+        private final Map<UUID, Price> prices;
+
+        private Open(Job job, List<Item> items, Map<UUID, Price> prices) {
+            this.job = job;
+            this.items = items;
+            this.prices = prices;
+        }
+
+        private List<Item> active() {
+            return items.stream().filter(i -> !i.cancelled()).toList();
+        }
+
+        private Item item(UUID id) {
+            return items.stream().filter(i -> i.id().equals(id) && !i.removed()).findFirst().orElseThrow(ApiException::notFound);
+        }
+
+        private Price price(Item i) {
+            return prices.get(i.priceId());
+        }
+
+        private BigDecimal discount() {
+            return ShopLists.discount(active().stream().map(this::price).toList());
+        }
+    }
+
+    private Open open(JdbcClient tx, UUID orderId) {
+        Job job = jobs.lock(tx, TYPE, orderId);
+        List<Item> items = new ArrayList<>(store.ofJob(tx, orderId));
+        return new Open(job, items, calculations.find(tx, items.stream()
+                .flatMap(i -> Stream.of(i.estimateId(), i.finalId())).filter(Objects::nonNull).toList()));
+    }
+
+    private static void requireVersion(int sent, int now) {
+        if (sent != now) {
+            throw ApiException.versionChanged();
+        }
+    }
+
+    private static void requireStatus(Job job, String... allowed) {
+        if (!List.of(allowed).contains(job.status())) {
+            throw stepNotAllowed();
+        }
+    }
+
+    private static ApiException stepNotAllowed() {
+        return new ApiException(409, "STEP_NOT_ALLOWED");
+    }
+
+    private List<Price> atTodaysRates(JdbcClient tx, Principal person, List<ItemRequest> wanted) {
+        TaxRates gst = tax.jewellery(tx, days.today(tx, person.tenantId()));
+        Map<UUID, TodayRate> today = rates.todayFor(tx, person.tenantId(), wanted.stream().map(ItemRequest::caratId).toList());
+        return wanted.stream().map(w -> {
+            TodayRate rate = today.get(w.caratId());
+            return calculations.price(w.price(), rate.id(), rate.rate(), gst, w.reason());
+        }).toList();
+    }
+
+    private void checkRules(JdbcClient tx, Principal person, List<ItemRequest> wanted, List<Price> prices,
+            BigDecimal discountBefore, boolean discountTyped) {
+        wanted.forEach(w -> rules.checkCharges(tx, person.role(), w.usual(), w.price(), w.reason()));
+        rules.checkDiscount(tx, person.role(), discountBefore, ShopLists.discount(prices), discountTyped);
+    }
+
+    /** Whether this call sets another discount than the item has now. {@code now} is null for a new item. */
+    private static boolean discountTyped(PriceInput next, PriceInput now) {
+        return !Objects.equals(next.discountType(), now == null ? null : now.discountType())
+                || now != null && next.discountValue().compareTo(now.discountValue()) != 0;
+    }
+
+    /** {@code rate} is null while the order is a draft. */
+    private Item add(JdbcClient tx, Principal person, UUID jobId, int lineNo, ItemRequest w, Price price, TodayRate rate) {
+        Price saved = calculations.save(tx, person.tenantId(), jobId, "ESTIMATE", price, person.membershipId());
+        Item item = Item.fresh(jobId, lineNo, w, saved.id());
+        UUID id = store.add(tx, person.tenantId(), rate == null ? item : item.locked(rate.rate(), rate.id(), clock.instant()));
+        store.addVersion(tx, person.tenantId(), id, saved.id(), w.reason(), person.membershipId());
+        auditCharges(tx, person, id, w.usual(), w.price(), w.reason());
+        return store.find(tx, id).orElseThrow();
+    }
+
+    /** Adds a version to the item's estimates, but only when something in the price is different. */
+    private Item withEstimate(JdbcClient tx, Principal person, Open open, Item item, Price next, String reason) {
+        Price now = open.prices.get(item.estimateId());
+        if (next.same(now)) {
+            return item;
+        }
+        Price saved = calculations.save(tx, person.tenantId(), item.jobId(), "ESTIMATE", next, person.membershipId());
+        store.addVersion(tx, person.tenantId(), item.id(), saved.id(), reason, person.membershipId());
+        auditCharges(tx, person, item.id(), Charges.of(now.input()), next.input(), reason);
+        open.prices.put(saved.id(), saved);
+        return item.withEstimate(saved.id());
+    }
+
+    private void auditCharges(JdbcClient tx, Principal person, UUID itemId, Charges usual, PriceInput next, String reason) {
+        if (!usual.equals(Charges.of(next))) {
+            audit.record(tx, person.tenantId(), person.membershipId(), "CHARGES_CHANGED", "order_item", itemId, usual,
+                    Charges.of(next), reason);
+        }
+    }
+
+    /** Saves the item when it is different. Returns whether it was. */
+    private boolean change(JdbcClient tx, Item now, Item next) {
+        if (next.equals(now)) {
+            return false;
+        }
+        if (!store.change(tx, next)) {
+            throw ApiException.versionChanged();
+        }
+        return true;
+    }
+}
