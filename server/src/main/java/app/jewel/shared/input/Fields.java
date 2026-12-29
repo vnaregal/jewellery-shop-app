@@ -26,17 +26,46 @@ public final class Fields {
     private static final Pattern NUMBER = Pattern.compile("[0-9]+(\\.[0-9]+)?");
 
     private final JsonNode body;
-    private final Map<String, String> bad = new LinkedHashMap<>();
+    private final Map<String, String> bad;
+    /** Where this record is in the request, such as {@code items[0].}; empty for the whole body. */
+    private final String place;
 
-    private Fields(JsonNode body) {
+    private Fields(JsonNode body, Map<String, String> bad, String place) {
         this.body = body;
+        this.bad = bad;
+        this.place = place;
     }
 
     public static Fields of(JsonNode body) {
         if (body == null || !body.isObject()) {
             throw new ApiException(400, "FIELD_INVALID");
         }
-        return new Fields(body);
+        return new Fields(body, new LinkedHashMap<>(), "");
+    }
+
+    /**
+     * The records of a list, each read in the same way. Their bad fields are reported with those of this body, with
+     * names such as {@code items[0].weight}. The list may not be left out.
+     */
+    public List<Fields> list(String name, int min, int max) {
+        JsonNode list = body.get(name);
+        if (list == null || list.isNull()) {
+            bad.put(place + name, "REQUIRED");
+            return List.of();
+        }
+        List<Fields> out = new ArrayList<>();
+        if (list.isArray() && list.size() >= min && list.size() <= max) {
+            for (JsonNode record : list) {
+                if (record.isObject()) {
+                    out.add(new Fields(record, bad, place + name + "[" + out.size() + "]."));
+                }
+            }
+        }
+        if (!list.isArray() || out.isEmpty() && min > 0 || out.size() != list.size()) {
+            invalid(name);
+            return List.of();
+        }
+        return out;
     }
 
     /** Throws one error that names every field that cannot be used. */
@@ -50,6 +79,11 @@ public final class Fields {
         return body.has(name);
     }
 
+    /** Sent, and not as null. */
+    public boolean given(String name) {
+        return body.hasNonNull(name);
+    }
+
     /** For a field that may not be changed by this call. */
     public void refuse(String name) {
         if (sent(name)) {
@@ -58,7 +92,7 @@ public final class Fields {
     }
 
     public void invalid(String name) {
-        bad.put(name, "INVALID");
+        bad.put(place + name, "INVALID");
     }
 
     /** One line of text, without spaces around it. Blank counts as empty. */
@@ -113,7 +147,11 @@ public final class Fields {
     }
 
     public LocalDate date(String name, LocalDate now) {
-        return read(name, now, Need.REQUIRED, n -> {
+        return date(name, now, Need.REQUIRED);
+    }
+
+    public LocalDate date(String name, LocalDate now, Need need) {
+        return read(name, now, need, n -> {
             if (!n.isString() || !n.stringValue().matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
                 return null;
             }
@@ -126,7 +164,11 @@ public final class Fields {
     }
 
     public UUID id(String name, UUID now) {
-        return read(name, now, Need.REQUIRED, n -> n.isString() ? Ids.parse(n.stringValue()) : null);
+        return id(name, now, Need.REQUIRED);
+    }
+
+    public UUID id(String name, UUID now, Need need) {
+        return read(name, now, need, n -> n.isString() ? Ids.parse(n.stringValue()) : null);
     }
 
     public <E extends Enum<E>> E choice(String name, E now, Class<E> type) {
@@ -174,7 +216,7 @@ public final class Fields {
         }
         if (node == null || node.isNull() || node.isString() && node.stringValue().isBlank()) {
             if (need == Need.REQUIRED) {
-                bad.put(name, "REQUIRED");
+                bad.put(place + name, "REQUIRED");
             }
             return null;
         }

@@ -4,7 +4,7 @@ info:
   version: "1.0"
   description: |
     Calls used by the mobile app. It covers signing in (LLD 8.2), the platform
-    administrator (8.3), and shop setup, rates and customers (8.4).
+    administrator (8.3), shop setup, rates and customers (8.4), and orders (8.5).
 
     Money, weight and percent are text. A change sends only the fields to change, and the `version` that was read:
     `null` clears a field that may be empty.
@@ -830,6 +830,32 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /calculations/preview:
+    post:
+      operationId: previewPrice
+      summary: Prices at today's rates
+      description: Saves nothing. Wastage and making that are not sent are the usual ones of the ornament type. A rate that is sent is ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PreviewAsk" }
+            example: {"items":[{"categoryId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","caratId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","grossWeight":"10.500","stoneWeight":"0.500","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","value":"2000"}]}]}
+      responses:
+        "200":
+          description: One price for each item, and the total in whole rupees
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Preview" }
+              example: {"items":[{"rate":"10000.00","grossWeight":"10.500","stoneWeight":"0.500","otherWeight":"0.000","netWeight":"10.000","wastageType":"PERCENT","wastageInput":"8.000","wastageWeight":"0.800","metalValue":"100000.00","wastageValue":"8000.00","makingRate":"500.00","minMaking":"0.00","makingCharge":"5400.00","minimumUsed":false,"stoneValue":"2000.00","stones":[{"name":"Ruby","pieces":12,"weight":"0.500","weightUnit":"GRAM","value":"2000.00"}],"hallmarkCharge":"0.00","otherCharge":"0.00","discountType":null,"discountInput":"0.00","discount":"0.00","subtotal":"115400.00","taxGroups":[{"rate":"3.00","taxable":"115400.00","cgst":"1731.00","sgst":"1731.00"}],"cgst":"1731.00","sgst":"1731.00","total":"118862.00"}],"taxableValue":"115400.00","cgst":"1731.00","sgst":"1731.00","roundOff":"0.00","total":"118862.00"}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
 
 components:
   securitySchemes:
@@ -851,6 +877,8 @@ components:
               value: {"code":"GSTIN_FORMAT","status":400,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             DATE_IN_PAST:
               value: {"code":"DATE_IN_PAST","status":400,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            WEIGHT_INVALID:
+              value: {"code":"WEIGHT_INVALID","status":400,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             PIN_TOO_EASY:
               value: {"code":"PIN_TOO_EASY","status":400,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
     Conflict:
@@ -869,6 +897,10 @@ components:
               value: {"code":"LAST_OWNER","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             KEY_REUSED:
               value: {"code":"KEY_REUSED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            RATE_MISSING:
+              value: {"code":"RATE_MISSING","status":409,"params":{"carats":["22K","18K"],"date":"2026-12-29"},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            GST_RATES_MISSING:
+              value: {"code":"GST_RATES_MISSING","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             OWNER_NEEDED:
               value: {"code":"OWNER_NEEDED","status":409,"params":{"owners":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Ramesh"},{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","name":"Suma"}]},"fields":{},"requestId":"4f1c9a7be02d5836"}
     Unprocessable:
@@ -879,10 +911,12 @@ components:
           examples:
             REASON_NEEDED:
               value: {"code":"REASON_NEEDED","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            DISCOUNT_TOO_HIGH:
+              value: {"code":"DISCOUNT_TOO_HIGH","status":422,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             RATE_UNUSUAL:
               value: {"code":"RATE_UNUSUAL","status":422,"params":{"lastRate":"10000.00"},"fields":{},"requestId":"4f1c9a7be02d5836"}
     TooLarge:
-      description: The request body is over 16 KB
+      description: The request body is over 16 KB, or 256 KB for orders and price previews
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -915,6 +949,10 @@ components:
           examples:
             NOT_ALLOWED:
               value: {"code":"NOT_ALLOWED","status":403,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            OWNER_ONLY:
+              value: {"code":"OWNER_ONLY","status":403,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            DISCOUNT_LIMIT:
+              value: {"code":"DISCOUNT_LIMIT","status":403,"params":{"limit":"1000.00"},"fields":{},"requestId":"4f1c9a7be02d5836"}
             SHOP_BLOCKED:
               value: {"code":"SHOP_BLOCKED","status":403,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
     NotFound:
@@ -963,6 +1001,7 @@ components:
             - PIN_TOO_EASY
             - GSTIN_FORMAT
             - DATE_IN_PAST
+            - WEIGHT_INVALID
             - SESSION_ENDED
             - OTP_WRONG
             - OTP_EXPIRED
@@ -971,14 +1010,19 @@ components:
             - OTP_NEEDED
             - NOT_ALLOWED
             - SHOP_BLOCKED
+            - OWNER_ONLY
+            - DISCOUNT_LIMIT
             - NOT_FOUND
             - VERSION_CHANGED
             - NAME_IN_USE
             - MOBILE_IN_USE
             - LAST_OWNER
             - KEY_REUSED
+            - RATE_MISSING
+            - GST_RATES_MISSING
             - OWNER_NEEDED
             - REASON_NEEDED
+            - DISCOUNT_TOO_HIGH
             - RATE_UNUSUAL
             - TOO_MANY_REQUESTS
             - SMS_UNAVAILABLE
@@ -995,6 +1039,9 @@ components:
             active: { type: boolean }
             owners: { type: array, items: { $ref: "#/components/schemas/Match" } }
             lastRate: { $ref: "#/components/schemas/Money" }
+            limit: { $ref: "#/components/schemas/Money" }
+            carats: { type: array, items: { type: string }, minItems: 1 }
+            date: { type: string, format: date }
         fields:
           type: object
           description: Request fields that cannot be used, and why.
@@ -1461,6 +1508,118 @@ components:
         gstin: { type: [string, "null"] }
         messageConsent: { type: boolean, description: The server records when it was given. }
         version: { $ref: "#/components/schemas/Version" }
+
+    WeightTyped:
+      type: string
+      pattern: "^[0-9]{1,9}(\\.[0-9]{1,3})?$"
+
+    Weight:
+      type: string
+      pattern: "^[0-9]{1,9}\\.[0-9]{3}$"
+      description: Grams with three decimals, unless a unit says otherwise.
+
+    StoneTyped:
+      type: object
+      required: [name, value]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        pieces: { type: [integer, "null"], minimum: 1, maximum: 100000 }
+        weight: { $ref: "#/components/schemas/WeightTyped" }
+        weightUnit: { enum: [GRAM, CARAT], default: GRAM, description: "CARAT is the weight of a gem, 0.200 g." }
+        value: { $ref: "#/components/schemas/MoneyTyped" }
+
+    Stone:
+      type: object
+      additionalProperties: false
+      required: [name, pieces, weight, weightUnit, value]
+      properties:
+        name: { type: string }
+        pieces: { type: [integer, "null"] }
+        weight: { type: [string, "null"] }
+        weightUnit: { enum: [GRAM, CARAT] }
+        value: { $ref: "#/components/schemas/Money" }
+
+    PreviewAsk:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, minItems: 1, maxItems: 30, items: { $ref: "#/components/schemas/PreviewItem" } }
+
+    PreviewItem:
+      type: object
+      required: [categoryId, caratId, grossWeight]
+      properties:
+        categoryId: { type: string, format: uuid }
+        caratId: { type: string, format: uuid }
+        grossWeight: { $ref: "#/components/schemas/WeightTyped" }
+        stoneWeight: { $ref: "#/components/schemas/WeightTyped" }
+        otherWeight: { $ref: "#/components/schemas/WeightTyped" }
+        wastageType: { enum: [PERCENT, GRAMS] }
+        wastageValue: { $ref: "#/components/schemas/WeightTyped" }
+        makingRate: { $ref: "#/components/schemas/MoneyTyped" }
+        minMaking: { $ref: "#/components/schemas/MoneyTyped" }
+        stoneValue: { $ref: "#/components/schemas/MoneyTyped" }
+        stones: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/StoneTyped" }, description: "Instead of `stoneValue`, not together with it." }
+        hallmarkCharge: { $ref: "#/components/schemas/MoneyTyped" }
+        otherCharge: { $ref: "#/components/schemas/MoneyTyped" }
+        discountType: { enum: [AMOUNT, PERCENT, null] }
+        discountValue: { $ref: "#/components/schemas/MoneyTyped" }
+        reason: { type: [string, "null"], maxLength: 500, description: Needed when wastage or making differs from the usual charge. }
+
+    Preview:
+      type: object
+      additionalProperties: false
+      required: [items, taxableValue, cgst, sgst, roundOff, total]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Price" } }
+        taxableValue: { $ref: "#/components/schemas/Money" }
+        cgst: { $ref: "#/components/schemas/Money" }
+        sgst: { $ref: "#/components/schemas/Money" }
+        roundOff: { type: string, pattern: "^-?0\\.[0-9]{2}$" }
+        total: { $ref: "#/components/schemas/Money" }
+
+    Price:
+      type: object
+      additionalProperties: false
+      description: "What was entered and what came out. `wastageInput` and `discountInput` are as entered; `wastageValue` and `discount` are rupees."
+      required: [rate, grossWeight, stoneWeight, otherWeight, netWeight, wastageType, wastageInput, wastageWeight, metalValue, wastageValue, makingRate, minMaking, makingCharge, minimumUsed, stoneValue, stones, hallmarkCharge, otherCharge, discountType, discountInput, discount, subtotal, taxGroups, cgst, sgst, total]
+      properties:
+        rate: { $ref: "#/components/schemas/Money" }
+        grossWeight: { $ref: "#/components/schemas/Weight" }
+        stoneWeight: { $ref: "#/components/schemas/Weight" }
+        otherWeight: { $ref: "#/components/schemas/Weight" }
+        netWeight: { $ref: "#/components/schemas/Weight" }
+        wastageType: { enum: [PERCENT, GRAMS] }
+        wastageInput: { $ref: "#/components/schemas/Weight" }
+        wastageWeight: { $ref: "#/components/schemas/Weight" }
+        metalValue: { $ref: "#/components/schemas/Money" }
+        wastageValue: { $ref: "#/components/schemas/Money" }
+        makingRate: { $ref: "#/components/schemas/Money" }
+        minMaking: { $ref: "#/components/schemas/Money" }
+        makingCharge: { $ref: "#/components/schemas/Money" }
+        minimumUsed: { type: boolean }
+        stoneValue: { $ref: "#/components/schemas/Money" }
+        stones: { type: array, items: { $ref: "#/components/schemas/Stone" } }
+        hallmarkCharge: { $ref: "#/components/schemas/Money" }
+        otherCharge: { $ref: "#/components/schemas/Money" }
+        discountType: { enum: [AMOUNT, PERCENT, null] }
+        discountInput: { $ref: "#/components/schemas/Money" }
+        discount: { $ref: "#/components/schemas/Money" }
+        subtotal: { $ref: "#/components/schemas/Money" }
+        taxGroups:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [rate, taxable, cgst, sgst]
+            properties:
+              rate: { type: string }
+              taxable: { $ref: "#/components/schemas/Money" }
+              cgst: { $ref: "#/components/schemas/Money" }
+              sgst: { $ref: "#/components/schemas/Money" }
+        cgst: { $ref: "#/components/schemas/Money" }
+        sgst: { $ref: "#/components/schemas/Money" }
+        total: { $ref: "#/components/schemas/Money" }
 
     AppInfo:
       type: object

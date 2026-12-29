@@ -26,7 +26,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
 class BodyLimitFilter extends OncePerRequestFilter {
 
-    private static final int MAX_BYTES = 16 * 1024;
+    private static final int USUAL = 16 * 1024;
+    /** 30 ornaments with Kannada notes and lists of stones. */
+    private static final int ORDER = 256 * 1024;
 
     private final JsonMapper json;
 
@@ -37,7 +39,9 @@ class BodyLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (request.getContentLengthLong() > MAX_BYTES) {
+        String path = request.getRequestURI();
+        int most = path.startsWith("/api/v1/orders") || path.startsWith("/api/v1/calculations/") ? ORDER : USUAL;
+        if (request.getContentLengthLong() > most) {
             Problem.of(413, "FIELD_INVALID").write(response, json);
             return;
         }
@@ -46,8 +50,8 @@ class BodyLimitFilter extends OncePerRequestFilter {
             return;
         }
         // Length not stated: there may be no body at all, or one without an end.
-        byte[] body = request.getInputStream().readNBytes(MAX_BYTES + 1);
-        if (body.length > MAX_BYTES) {
+        byte[] body = request.getInputStream().readNBytes(most + 1);
+        if (body.length > most) {
             Problem.of(413, "FIELD_INVALID").write(response, json);
             return;
         }
