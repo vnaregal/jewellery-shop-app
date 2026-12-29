@@ -121,6 +121,27 @@ abstract class OrderTest extends HttpTest {
         return ORDERS + "/" + text(order, "id");
     }
 
+    /** A save with a new key. */
+    protected Response saveNew(String path, String token, Object body) {
+        return save(path, token, UUID.randomUUID(), body);
+    }
+
+    /** One of the item calls, with the version the item has in {@code order}. */
+    protected Response change(JsonNode order, int item, String call, String token, Object... fields) {
+        JsonNode i = order.path("items").path(item);
+        return saveNew(path(order) + "/items/" + text(i, "id") + call, token, body(i.path("version").asInt(), fields));
+    }
+
+    /** Finishes an item without the calls for it: its estimate becomes its final price. */
+    protected void ready(JsonNode order, int item) {
+        UUID id = UUID.fromString(text(order, "id"));
+        db.sql("update order_item set status = 'READY', final_calculation_id = current_calculation_id, version = version + 1 "
+                + "where id = :i").param("i", UUID.fromString(text(order, "items", String.valueOf(item), "id"))).update();
+        db.sql("update job set version = version + 1, status = case when exists (select 1 from order_item "
+                + "where job_id = :j and status not in ('READY', 'CANCELLED')) then 'IN_PROGRESS' else 'READY' end where id = :j")
+                .param("j", id).update();
+    }
+
     protected JsonNode read(JsonNode order) {
         Response r = call("GET", path(order), staff.token(), null);
         done(r, 200);

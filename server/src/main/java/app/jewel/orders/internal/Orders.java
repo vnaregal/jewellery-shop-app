@@ -1,6 +1,8 @@
 package app.jewel.orders.internal;
 
 import app.jewel.audit.Audit;
+import app.jewel.billing.DocType;
+import app.jewel.billing.Numbering;
 import app.jewel.customers.Customers;
 import app.jewel.jobs.Calculations;
 import app.jewel.jobs.Job;
@@ -19,6 +21,7 @@ import app.jewel.shared.time.ShopDay;
 import app.jewel.signin.Principal;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -27,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -40,6 +44,7 @@ public class Orders {
 
     static final String TYPE = "ORDER";
     private static final String DRAFT = "DRAFT";
+    private static final String BOOKED = "BOOKED";
 
     private final Jobs jobs;
     private final ItemStore store;
@@ -53,6 +58,7 @@ public class Orders {
     private final ShopDay days;
     private final Audit audit;
     private final Clock clock;
+    private final Numbering numbering = new Numbering();
 
     Orders(Jobs jobs, ItemStore store, Calculations calculations, ChargeRules rules, ShopLists lists, Rates rates,
             ItemTax tax, Customers customers, StartWork startWork, ShopDay days, Audit audit, Clock clock) {
@@ -160,6 +166,44 @@ public class Orders {
     private static ItemRequest asItIs(Item i, PriceInput price) {
         return new ItemRequest(i.id(), i.categoryId(), i.caratId(), i.description(), i.designNotes(), i.promisedOn(), price,
                 Charges.of(price), null);
+    }
+
+    // -------------------------------------------------------------- Booking
+
+    /** Locks today's rates. {@code expectedTotal} is what the customer agreed to. */
+    public void confirm(JdbcClient tx, Principal person, UUID orderId, Fields f) {
+        int version = f.version();
+        BigDecimal expected = f.decimal("expectedTotal", null, 12, 2, Need.REQUIRED);
+        f.check();
+        Open open = open(tx, orderId);
+        requireVersion(version, open.job.version());
+        requireStatus(open.job, DRAFT);
+        startWork.requireCanStartWork(tx, person.tenantId());
+        List<Item> items = open.active();
+        List<Price> prices = atTodaysRates(tx, person, items.stream().map(i -> asItIs(i, open.price(i).input())).toList());
+        rules.checkDiscount(tx, person.role(), open.discount(), ShopLists.discount(prices), false);
+        BigDecimal total = calculations.total(prices);
+        if (total.compareTo(expected) != 0) {
+            throw new ApiException(409, "TOTAL_CHANGED", Map.of("total", total, "items", IntStream.range(0, items.size())
+                    .mapToObj(i -> new NewPrice(items.get(i).id(), PriceView.of(prices.get(i)))).toList()));
+        }
+        Instant now = clock.instant();
+        for (int i = 0; i < items.size(); i++) {
+            Item item = items.get(i);
+            Price price = prices.get(i);
+            change(tx, item, withEstimate(tx, person, open, item, price, null).locked(price.rate(), price.rateId(), now));
+        }
+        // The number is taken last, so that others wait for it only a moment, and a refusal above never holds it.
+        String number = "ORD-" + numbering.next(tx, person.tenantId(), DocType.ORDER, "ALL");
+        jobs.save(tx, open.job.withStatus(BOOKED).withTotal(total)
+                .booked(number, days.today(tx, person.tenantId()), now));
+        jobs.step(tx, person.tenantId(), orderId, null, DRAFT, BOOKED, null, person.membershipId());
+        audit.record(tx, person.tenantId(), person.membershipId(), "ORDER_BOOKED", "job", orderId, null,
+                Map.of("number", number, "total", total), null);
+    }
+
+    /** Part of the TOTAL_CHANGED answer. */
+    private record NewPrice(UUID id, PriceView price) {
     }
 
     // --------------------------------------------------------------- Shared

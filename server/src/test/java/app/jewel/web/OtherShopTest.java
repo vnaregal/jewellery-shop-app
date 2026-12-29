@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import app.jewel.testsupport.Contract;
 import app.jewel.testsupport.HttpTest;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 /** An ID of another shop is as good as one that does not exist (AC-01). A new path with an ID must be added here. */
 class OtherShopTest extends HttpTest {
@@ -41,18 +43,29 @@ class OtherShopTest extends HttpTest {
         out.put("POST /users/{id}/sign-out", new Try("/users/" + staff + "/sign-out", null));
         out.put("GET /customers/{id}", new Try("/customers/" + first("customer"), null));
         out.put("PATCH /customers/{id}", new Try("/customers/" + first("customer"), body(0, "name", "Changed")));
-        out.put("GET /orders/{id}", new Try("/orders/" + draft(), null));
-        out.put("PATCH /orders/{id}", new Try("/orders/" + draft(), body(1)));
+        out.put("GET /orders/{id}", new Try(path(draft(1)), null));
+        out.put("PATCH /orders/{id}", new Try(path(draft(1)), body(1)));
+        JsonNode toBook = draft(1);
+        out.put("POST /orders/{id}/confirm", new Try(path(toBook) + "/confirm",
+                body(1, "expectedTotal", toBook.path("balance").path("billTotal").asString(""))));
         return out;
     }
 
     /** A new order of theirs. Each call gets its own, so that one call does not get in the way of the next. */
-    private String draft() {
+    private JsonNode draft(int items) {
         Response r = save(API + "/orders", theirs.owner(), UUID.randomUUID(), Map.of("customerId", first("customer").toString(),
-                "items", List.of(Map.of("categoryId", first("category").toString(), "caratId", first("carat").toString(),
-                        "description", "Chain", "grossWeight", "10"))));
+                "items", Collections.nCopies(items, item())));
         assertThat(r.status()).as(r.body()).isEqualTo(201);
-        return r.json().path("id").asString("");
+        return r.json();
+    }
+
+    private Map<String, Object> item() {
+        return fields("categoryId", first("category").toString(), "caratId", first("carat").toString(), "description", "Chain",
+                "grossWeight", "10");
+    }
+
+    private static String path(JsonNode order) {
+        return "/orders/" + order.path("id").asString("");
     }
 
     private Response tried(String call, Try t, String token) {

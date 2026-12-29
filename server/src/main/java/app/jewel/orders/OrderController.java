@@ -54,6 +54,18 @@ class OrderController {
                 "POST /orders", body, 201, () -> reader.read(tx, orders.create(tx, person, f))));
     }
 
+    @RequiresRole({Role.OWNER, Role.STAFF})
+    @PostMapping("/{id}/confirm")
+    ResponseEntity<String> confirm(@PathVariable UUID id, @RequestHeader(name = RequestKey.HEADER, required = false) String key,
+            @RequestBody JsonNode body, @AuthenticationPrincipal Principal person) {
+        Fields f = Fields.of(body);
+        return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
+                "POST /orders/" + id + "/confirm", body, 200, () -> {
+                    orders.confirm(tx, person, id, f);
+                    return reader.read(tx, id);
+                }));
+    }
+
     /** The version already stops a second save, so this needs no key. */
     @RequiresRole({Role.OWNER, Role.STAFF})
     @PatchMapping("/{id}")
