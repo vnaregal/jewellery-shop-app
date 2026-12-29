@@ -30,8 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,7 +41,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
@@ -102,16 +100,15 @@ class CustomerController {
 
     /** The app may send this twice on a weak connection, so it needs a key. */
     @RequiresRole({Role.OWNER, Role.STAFF})
-    @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    @ResponseStatus(HttpStatus.CREATED)
-    String add(@RequestHeader(name = RequestKey.HEADER, required = false) String key, @RequestBody JsonNode body,
+    @PostMapping
+    ResponseEntity<String> add(@RequestHeader(name = RequestKey.HEADER, required = false) String key, @RequestBody JsonNode body,
             @AuthenticationPrincipal Principal person) {
         Fields f = Fields.of(body);
         Customer wanted = read(f, new Customer(null, null, null, null, null, null, null, null, null, null, 0));
         f.check();
         Customer checked = withGstin(wanted);
         return tenantTx.run(person.tenantId(), tx -> once.run(tx, person.tenantId(), person.membershipId(), key,
-                "POST /customers", body, () -> {
+                "POST /customers", body, 201, () -> {
                     UUID id = store.add(tx, person.tenantId(), checked, person.membershipId());
                     return answer(tx, find(tx, id), true, true);
                 }));

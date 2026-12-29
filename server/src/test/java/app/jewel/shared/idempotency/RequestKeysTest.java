@@ -19,7 +19,7 @@ class RequestKeysTest {
 
     static Fixtures fx;
     static TenantTx tx;
-    static final RequestKeys keys = new RequestKeys();
+    static final RequestKeys keys = new RequestKeys(java.time.Clock.systemUTC());
 
     @BeforeAll
     static void setUp() {

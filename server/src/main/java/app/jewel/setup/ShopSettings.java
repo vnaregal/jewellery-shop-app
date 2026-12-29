@@ -4,6 +4,7 @@ import app.jewel.setup.internal.SettingsStore;
 import app.jewel.shared.error.ApiException;
 import app.jewel.shared.input.GstNumber;
 import app.jewel.shared.input.Warning;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,6 +26,15 @@ public class ShopSettings {
 
     public boolean staffCanEnterRates(JdbcClient tx) {
         return store.read(tx).orElseThrow(ApiException::notFound).staffCanEnterRates();
+    }
+
+    /** The most that staff may take off one order, repair or sale. */
+    public BigDecimal staffDiscountLimit(JdbcClient tx) {
+        return store.read(tx).orElseThrow(ApiException::notFound).staffDiscountLimit();
+    }
+
+    public boolean staffCanChangeCharges(JdbcClient tx) {
+        return store.read(tx).orElseThrow(ApiException::notFound).staffCanChangeCharges();
     }
 
     /** A number that looks mistyped, or belongs to another state, is saved but pointed out (FR-SHP-08). */

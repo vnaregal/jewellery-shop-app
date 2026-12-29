@@ -3,8 +3,11 @@ package app.jewel.shared.idempotency;
 import app.jewel.shared.input.RequestKey;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -14,25 +17,28 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class OncePerKey {
 
-    private static final int CREATED = 201;
-
-    private final RequestKeys keys = new RequestKeys();
+    private final RequestKeys keys;
     private final JsonMapper json;
 
-    public OncePerKey(JsonMapper json) {
+    public OncePerKey(JsonMapper json, Clock clock) {
         this.json = json;
+        this.keys = new RequestKeys(clock);
     }
 
-    /** Call it inside the transaction of the work. Returns the answer as JSON. */
-    public String run(JdbcClient tx, UUID tenantId, UUID memberId, String keyHeader, String route, JsonNode body,
-            Supplier<Object> work) {
+    /** Call it inside the transaction of the work. {@code status} is the status of an answer that is not an error. */
+    public ResponseEntity<String> run(JdbcClient tx, UUID tenantId, UUID memberId, String keyHeader, String route, JsonNode body,
+            int status, Supplier<Object> work) {
         UUID key = RequestKey.parse(keyHeader);
         if (keys.begin(tx, tenantId, memberId, key, route, hash(body)) instanceof Replay first) {
-            return first.responseJson();
+            return answer(first.httpStatus(), first.responseJson());
         }
         String answer = json.writeValueAsString(work.get());
-        keys.complete(tx, tenantId, memberId, key, CREATED, answer);
-        return answer;
+        keys.complete(tx, tenantId, memberId, key, status, answer);
+        return answer(status, answer);
+    }
+
+    private static ResponseEntity<String> answer(int status, String json) {
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(json);
     }
 
     public static byte[] hash(JsonNode body) {

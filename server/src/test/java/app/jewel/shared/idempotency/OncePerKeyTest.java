@@ -7,17 +7,20 @@ import app.jewel.shared.error.ApiException;
 import app.jewel.shared.tenant.TenantTx;
 import app.jewel.testsupport.Fixtures;
 import app.jewel.testsupport.TestDb;
+import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.json.JsonMapper;
 
 class OncePerKeyTest {
 
     static final JsonMapper JSON = JsonMapper.builder().build();
-    final OncePerKey once = new OncePerKey(JSON);
+    final OncePerKey once = new OncePerKey(JSON, Clock.systemUTC());
     final AtomicInteger runs = new AtomicInteger();
     TenantTx tx;
     UUID shop;
@@ -34,9 +37,24 @@ class OncePerKeyTest {
     }
 
     private int run(String key, String body) {
-        String answer = tx.run(shop, c -> once.run(c, shop, member, key, "POST /things", JSON.readTree(body),
+        return JSON.readTree(answer(key, body, 201).getBody()).path("run").asInt();
+    }
+
+    private ResponseEntity<String> answer(String key, String body, int status) {
+        return tx.run(shop, c -> once.run(c, shop, member, key, "POST /things", JSON.readTree(body), status,
                 () -> Map.of("run", runs.incrementAndGet())));
-        return JSON.readTree(answer).path("run").asInt();
+    }
+
+    @Test
+    void aRepeatHasTheFirstStatus() {
+        for (int status : new int[] {200, 201}) {
+            String key = UUID.randomUUID().toString();
+            assertThat(answer(key, "{}", status).getStatusCode().value()).isEqualTo(status);
+            assertThat(answer(key, "{}", status).getStatusCode().value()).isEqualTo(status);
+        }
+        assertThat(runs).hasValue(2);
+        assertThat(answer(UUID.randomUUID().toString(), "{}", 200).getHeaders().getContentType())
+                .isEqualTo(MediaType.APPLICATION_JSON);
     }
 
     @Test
@@ -51,7 +69,7 @@ class OncePerKeyTest {
     @Test
     void failedWorkLeavesTheKeyFree() {
         String key = UUID.randomUUID().toString();
-        assertThatThrownBy(() -> tx.run(shop, c -> once.run(c, shop, member, key, "POST /things", JSON.readTree("{}"),
+        assertThatThrownBy(() -> tx.run(shop, c -> once.run(c, shop, member, key, "POST /things", JSON.readTree("{}"), 201,
                 () -> {
                     throw new IllegalStateException("no");
                 }))).isInstanceOf(IllegalStateException.class);

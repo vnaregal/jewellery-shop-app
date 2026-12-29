@@ -5,10 +5,12 @@ import app.jewel.setup.internal.MemberStore.Member;
 import app.jewel.shared.access.Role;
 import app.jewel.shared.error.ApiException;
 import app.jewel.signin.People;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -57,6 +59,19 @@ public class Members {
 
     public List<Owner> activeOwners(JdbcClient tx) {
         return store.lockActiveOwners(tx).stream().map(m -> new Owner(m.id(), m.name())).toList();
+    }
+
+    /** Work can be given only to a goldsmith who still works here. */
+    public void requireActiveGoldsmith(JdbcClient tx, UUID id) {
+        Member m = store.find(tx, id).orElseThrow(ApiException::notFound);
+        if (m.role() != Role.GOLDSMITH || !m.active()) {
+            throw ApiException.invalidField("goldsmithId");
+        }
+    }
+
+    /** The names of these people, also of those who left. */
+    public Map<UUID, String> names(JdbcClient tx, Collection<UUID> ids) {
+        return store.all(tx).stream().filter(m -> ids.contains(m.id())).collect(Collectors.toMap(Member::id, Member::name));
     }
 
     /** A person has one place in a shop, also after they were deactivated. */

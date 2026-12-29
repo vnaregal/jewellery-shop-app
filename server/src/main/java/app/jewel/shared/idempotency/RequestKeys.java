@@ -1,5 +1,7 @@
 package app.jewel.shared.idempotency;
 
+import app.jewel.shared.time.DbTime;
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -11,14 +13,21 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 public final class RequestKeys {
 
+    private final Clock clock;
+
+    public RequestKeys(Clock clock) {
+        this.clock = clock;
+    }
+
     public Begin begin(JdbcClient tx, UUID tenantId, UUID memberId, UUID key, String route, byte[] bodyHash) {
         int inserted = tx.sql("""
-                INSERT INTO request_key (tenant_id, member_id, key, route, body_hash)
-                VALUES (:tenant, :member, :key, :route, :hash)
+                INSERT INTO request_key (tenant_id, member_id, key, route, body_hash, created_at)
+                VALUES (:tenant, :member, :key, :route, :hash, :now)
                 ON CONFLICT (tenant_id, member_id, key) DO NOTHING
                 """)
                 .param("tenant", tenantId).param("member", memberId).param("key", key)
-                .param("route", route).param("hash", bodyHash).update();
+                .param("route", route).param("hash", bodyHash)
+                .param("now", DbTime.of(clock.instant())).update();
         if (inserted == 1) {
             return new Fresh();
         }

@@ -8,7 +8,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -58,6 +61,21 @@ public class CustomerStore {
 
     public Optional<Customer> find(JdbcClient tx, UUID id) {
         return tx.sql("select * from customer where id = :id").param("id", id).query(CustomerStore::row).optional();
+    }
+
+    /** Neither merged nor hidden. */
+    public boolean isOpen(JdbcClient tx, UUID id) {
+        return tx.sql("select count(*) from customer where id = :id" + IN_USE).param("id", id).query(Integer.class)
+                .single() == 1;
+    }
+
+    public Map<UUID, String> names(JdbcClient tx, Collection<UUID> ids) {
+        Map<UUID, String> out = new HashMap<>();
+        tx.sql("select id, name from customer where id = any(:ids)").param("ids", ids.toArray(UUID[]::new))
+                .query(r -> {
+                    out.put(r.getObject("id", UUID.class), r.getString("name"));
+                });
+        return out;
     }
 
     public UUID add(JdbcClient tx, UUID tenantId, Customer c, UUID by) {
