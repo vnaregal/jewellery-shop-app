@@ -6,7 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import tools.jackson.databind.JsonNode;
 
 /** The shop of {@link OrderTest}, with calls for money. */
-abstract class BillingTest extends OrderTest {
+public abstract class BillingTest extends OrderTest {
 
     protected static final String PAYMENTS = API + "/payments";
     protected static final String OLD_GOLD = API + "/old-gold";

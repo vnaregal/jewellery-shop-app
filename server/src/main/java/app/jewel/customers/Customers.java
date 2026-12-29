@@ -3,6 +3,7 @@ package app.jewel.customers;
 import app.jewel.customers.internal.CustomerStore;
 import app.jewel.shared.error.ApiException;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -52,13 +53,31 @@ public class Customers {
         store.lock(tx, id);
     }
 
-    /** Before merging or hiding. Lock all their jobs first. */
+    /** Before merging or hiding. Lock all their jobs first. The answer also has the records merged into these. */
     public Map<UUID, Locked> lockForClosing(JdbcClient tx, Collection<UUID> ids) {
         Map<UUID, Locked> out = store.lockForClosing(tx, ids).stream().collect(Collectors.toMap(Locked::id, c -> c));
         if (!out.keySet().containsAll(ids)) {
             throw ApiException.notFound();
         }
         return out;
+    }
+
+    /**
+     * Fills what is missing in {@code keptId} from {@code duplicateId} and closes the duplicate. Lock both with
+     * {@link #lockForClosing} first.
+     */
+    public void absorb(JdbcClient tx, UUID keptId, UUID duplicateId) {
+        CustomerStore.Customer kept = store.find(tx, keptId).orElseThrow(ApiException::notFound);
+        CustomerStore.Customer duplicate = store.find(tx, duplicateId).orElseThrow(ApiException::notFound);
+        if (!store.change(tx, kept.filledFrom(duplicate))) {
+            throw ApiException.versionChanged();
+        }
+        store.closeInto(tx, duplicateId, keptId);
+    }
+
+    /** One customer, without warnings. */
+    public CustomerAnswer answer(JdbcClient tx, UUID id) {
+        return new CustomerAnswer(store.find(tx, id).orElseThrow(ApiException::notFound), List.of());
     }
 
     /** Never log these. */

@@ -23,7 +23,6 @@ import app.jewel.shared.input.Warning;
 import app.jewel.shared.input.Warning.Match;
 import app.jewel.shared.tenant.TenantTx;
 import app.jewel.signin.Principal;
-import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -63,9 +62,6 @@ class CustomerController {
         this.settings = settings;
         this.once = once;
         this.clock = clock;
-    }
-
-    record CustomerAnswer(@JsonUnwrapped Customer customer, List<Warning> warnings) {
     }
 
     @RequiresRole({Role.OWNER, Role.STAFF})
@@ -120,6 +116,9 @@ class CustomerController {
         Fields f = Fields.of(body);
         return tenantTx.run(person.tenantId(), tx -> {
             Customer now = find(tx, id);
+            if (!now.open()) {
+                throw new ApiException(409, "CUSTOMER_CLOSED");
+            }
             Customer wanted = read(f, now);
             int version = f.version();
             f.check();

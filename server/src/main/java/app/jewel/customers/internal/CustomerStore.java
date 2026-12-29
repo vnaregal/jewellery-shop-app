@@ -31,6 +31,30 @@ public class CustomerStore {
             return messageConsentAt != null;
         }
 
+        /** Neither merged nor hidden. */
+        public boolean open() {
+            return mergedIntoId == null && !hidden;
+        }
+
+        /**
+         * This customer, with what is missing taken from another record of the same person. An address without its own state
+         * would be wrong, so they come together. Consent was given for a number, so it comes with the number.
+         */
+        public Customer filledFrom(Customer other) {
+            boolean takeAddress = address == null && (other.address != null || stateCode == null);
+            boolean takeNumber = mobile == null && other.mobile != null;
+            boolean sameNumber = mobile != null && mobile.equals(other.mobile);
+            Instant consent = takeNumber || sameNumber && messageConsentAt == null ? other.messageConsentAt : messageConsentAt;
+            return new Customer(id, name, takeNumber ? other.mobile : mobile, takeAddress ? other.address : address,
+                    first(deliveryAddress, other.deliveryAddress), takeAddress ? other.stateCode : stateCode,
+                    first(email, other.email), first(pan, other.pan), first(gstin, other.gstin), consent, mergedIntoId, hidden,
+                    version);
+        }
+
+        private static String first(String own, String others) {
+            return own == null ? others : own;
+        }
+
         @Override
         public String toString() {
             return "Customer[" + id + "]";
@@ -74,13 +98,19 @@ public class CustomerStore {
                 .optional().isPresent();
     }
 
-    /** Always in the same order, so that two calls never wait for each other. */
+    /** Also the records merged into these. Always in the same order, so that two calls never wait for each other. */
     public List<Locked> lockForClosing(JdbcClient tx, Collection<UUID> ids) {
         return tx.sql("""
                 select id, version, merged_into_id is null and hidden_at is null as open from customer
-                where id = any(:ids) order by id for update
+                where id = any(:ids) or merged_into_id = any(:ids) order by id for update
                 """).param("ids", ids.toArray(UUID[]::new))
                 .query((r, n) -> new Locked(r.getObject("id", UUID.class), r.getInt("version"), r.getBoolean("open"))).list();
+    }
+
+    /** Older records that point to the closed one now point to the one in use. */
+    public void closeInto(JdbcClient tx, UUID closed, UUID inUse) {
+        tx.sql("update customer set merged_into_id = :inUse, version = version + 1 where id = :closed or merged_into_id = :closed")
+                .param("inUse", inUse).param("closed", closed).update();
     }
 
     public Map<UUID, String> names(JdbcClient tx, Collection<UUID> ids) {

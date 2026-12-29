@@ -830,6 +830,35 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /customers/{id}/merge:
+    post:
+      operationId: mergeCustomer
+      summary: Merge a duplicate customer into this one
+      description: Cannot be undone. This record keeps its own details and takes only the missing ones from the duplicate. All orders move to it.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerMerge" }
+            example: {"version":0,"duplicateId":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","duplicateVersion":0}
+      responses:
+        "200":
+          description: The customer now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","mergedIntoId":null,"hidden":false,"version":1,"warnings":[]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
   /calculations/preview:
     post:
       operationId: previewPrice
@@ -1666,6 +1695,8 @@ components:
               value: {"code":"ALREADY_REVERSED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             HAS_REFUND:
               value: {"code":"HAS_REFUND","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+            CUSTOMER_CLOSED:
+              value: {"code":"CUSTOMER_CLOSED","status":409,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             HSN_MISSING:
               value: {"code":"HSN_MISSING","status":409,"params":{"categories":["Chain"]},"fields":{},"requestId":"4f1c9a7be02d5836"}
             STEP_NOT_ALLOWED:
@@ -1815,6 +1846,7 @@ components:
             - BALANCE_DUE
             - ALREADY_REVERSED
             - HAS_REFUND
+            - CUSTOMER_CLOSED
             - REFUND_TOO_HIGH
             - HSN_MISSING
             - CANCEL_TIME_OVER
@@ -2327,6 +2359,14 @@ components:
         gstin: { type: [string, "null"] }
         messageConsent: { type: boolean, description: The server records when it was given. }
         version: { $ref: "#/components/schemas/Version" }
+
+    CustomerMerge:
+      type: object
+      required: [version, duplicateId, duplicateVersion]
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        duplicateId: { type: string, format: uuid, description: The record to close. }
+        duplicateVersion: { $ref: "#/components/schemas/Version" }
 
     WeightTyped:
       type: string

@@ -45,6 +45,8 @@ class OtherShopTest extends HttpTest {
         out.put("POST /users/{id}/sign-out", new Try("/users/" + staff + "/sign-out", null));
         out.put("GET /customers/{id}", new Try("/customers/" + first("customer"), null));
         out.put("PATCH /customers/{id}", new Try("/customers/" + first("customer"), body(0, "name", "Changed")));
+        out.put("POST /customers/{id}/merge", new Try("/customers/" + fx.customer(theirs.id()) + "/merge",
+                body(0, "duplicateId", fx.customer(theirs.id()).toString(), "duplicateVersion", 0)));
         out.put("GET /orders/{id}", new Try(path(draft(1)), null));
         out.put("PATCH /orders/{id}", new Try(path(draft(1)), body(1)));
         JsonNode toBook = draft(1);
@@ -183,6 +185,13 @@ class OtherShopTest extends HttpTest {
         assertThat(everything(theirs.id())).isEqualTo(before);
         String theirJob = path(booked(1)).substring("/orders/".length());
         before = everything(theirs.id());
+        // One of mine and one of theirs is not enough, in either place.
+        UUID my = db.sql("select id from customer where tenant_id = :t").param("t", mine.id()).query(UUID.class).single();
+        String theirCustomer = first("customer").toString();
+        refused(save(API + "/customers/" + my + "/merge", mine.owner(), UUID.randomUUID(),
+                body(0, "duplicateId", theirCustomer, "duplicateVersion", 0)), 404, "NOT_FOUND");
+        refused(save(API + "/customers/" + theirCustomer + "/merge", mine.owner(), UUID.randomUUID(),
+                body(0, "duplicateId", my.toString(), "duplicateVersion", 0)), 404, "NOT_FOUND");
         Map<String, Map<String, Object>> withAJob = Map.of(
                 "/payments", fields("jobId", theirJob, "method", "CASH", "amount", "1"),
                 "/invoices", fields("jobId", theirJob, "expectedTotal", "1"),
