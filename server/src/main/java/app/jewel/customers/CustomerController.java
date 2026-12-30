@@ -1,9 +1,9 @@
 package app.jewel.customers;
 
+import app.jewel.customers.Customers.Entry;
 import app.jewel.customers.internal.CustomerStore;
 import app.jewel.customers.internal.CustomerStore.After;
 import app.jewel.customers.internal.CustomerStore.Customer;
-import app.jewel.customers.internal.CustomerStore.Entry;
 import app.jewel.customers.internal.CustomerStore.Placed;
 import app.jewel.setup.ShopSettings;
 import app.jewel.shared.access.RequiresRole;
@@ -28,7 +28,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -48,17 +47,18 @@ import tools.jackson.databind.JsonNode;
 class CustomerController {
 
     private static final int MATCHES_SHOWN = 5;
-    private static final Pattern PART_OF_A_NUMBER = Pattern.compile("[0-9 +-]*[0-9][0-9 +-]*");
 
     private final TenantTx tenantTx;
     private final CustomerStore store;
+    private final Customers customers;
     private final ShopSettings settings;
     private final OncePerKey once;
     private final Clock clock;
 
-    CustomerController(TenantTx tenantTx, CustomerStore store, ShopSettings settings, OncePerKey once, Clock clock) {
+    CustomerController(TenantTx tenantTx, CustomerStore store, Customers customers, ShopSettings settings, OncePerKey once, Clock clock) {
         this.tenantTx = tenantTx;
         this.store = store;
+        this.customers = customers;
         this.settings = settings;
         this.once = once;
         this.clock = clock;
@@ -71,21 +71,10 @@ class CustomerController {
         int size = Cursor.limit(limit);
         After after = Cursor.read(cursor, 2, p -> new After(Instant.parse(p.get(0)), UUID.fromString(p.get(1))));
         String typed = Text.search("text", text);
-        boolean number = typed != null && PART_OF_A_NUMBER.matcher(typed).matches();
-        List<Placed> rows = tenantTx.run(person.tenantId(), tx -> store.search(tx, number ? null : typed,
-                number ? withoutPrefix(typed) : null, after, size + 1));
+        List<Placed> rows = tenantTx.run(person.tenantId(), tx -> customers.page(tx, typed, after, size + 1));
         Page<Placed> page = Page.of(rows, size,
                 r -> Cursor.write(r.place().createdAt().toString(), r.place().id().toString()));
         return new Page<>(page.items().stream().map(Placed::entry).toList(), page.nextCursor());
-    }
-
-    /** The digits to look for inside a ten-digit number: 098765, +91 98765 and 98765 all mean the same. */
-    private static String withoutPrefix(String typed) {
-        String digits = typed.replaceAll("[^0-9]", "");
-        if (typed.startsWith("+91") || digits.length() == 12 && digits.startsWith("91")) {
-            return digits.substring(2);
-        }
-        return digits.length() > 1 && digits.startsWith("0") ? digits.substring(1) : digits;
     }
 
     /** The app may send this twice on a weak connection, so it needs a key. */

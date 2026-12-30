@@ -123,6 +123,14 @@ public class JobStore {
                 r.getString("new_status"), r.getString("note"), r.getObject("by_member", UUID.class), DbTime.read(r, "at"));
     }
 
+    public Optional<Job> byNumber(JdbcClient tx, String number) {
+        return tx.sql("select * from job where number = :number").param("number", number).query(JobStore::row).optional();
+    }
+
+    public List<Job> all(JdbcClient tx, Collection<UUID> ids) {
+        return tx.sql("select * from job where id = any(:ids)").param("ids", ids.toArray(UUID[]::new)).query(JobStore::row).list();
+    }
+
     public Set<UUID> ofCustomer(JdbcClient tx, UUID customerId) {
         return new HashSet<>(tx.sql("select id from job where customer_id = :c").param("c", customerId).query(UUID.class).list());
     }

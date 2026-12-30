@@ -1,5 +1,6 @@
 package app.jewel.billing.internal;
 
+import app.jewel.billing.Bills.Found;
 import app.jewel.billing.internal.Bill.CustomerCopy;
 import app.jewel.billing.internal.Bill.ItemCopy;
 import app.jewel.billing.internal.Bill.Line;
@@ -83,6 +84,19 @@ public class InvoiceStore {
     public Set<UUID> withoutActive(JdbcClient tx) {
         return new HashSet<>(tx.sql("select job_id from invoice group by job_id having bool_and(status <> 'ISSUED')")
                 .query(UUID.class).list());
+    }
+
+    /** Newest first. {@code last} is the last part of the number as it is printed; {@code letters} and {@code year} may be null. */
+    public List<Found> byNumber(JdbcClient tx, String letters, String year, String last, int most) {
+        return tx.sql("""
+                select job_id, number, status from invoice
+                where split_part(number, '/', 3) = :last
+                  and (cast(:year as text) is null or split_part(number, '/', 2) = :year)
+                  and (cast(:letters as text) is null or upper(split_part(number, '/', 1)) = :letters)
+                order by issued_at desc, id desc limit :most
+                """).param("last", last).param("year", year).param("letters", letters).param("most", most)
+                .query((r, n) -> new Found(r.getObject("job_id", UUID.class), "BILL", r.getString("number"),
+                        r.getString("status").equals("CANCELLED"))).list();
     }
 
     /** Those of these jobs that had a bill and have none now. */

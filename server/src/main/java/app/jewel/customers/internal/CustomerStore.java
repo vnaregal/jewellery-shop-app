@@ -1,5 +1,6 @@
 package app.jewel.customers.internal;
 
+import app.jewel.customers.Customers.Entry;
 import app.jewel.customers.Customers.Locked;
 import app.jewel.shared.input.Text;
 import app.jewel.shared.input.Warning.Match;
@@ -58,14 +59,6 @@ public class CustomerStore {
         @Override
         public String toString() {
             return "Customer[" + id + "]";
-        }
-    }
-
-    /** What a list shows. */
-    public record Entry(UUID id, String name, String mobile, String address) {
-        @Override
-        public String toString() {
-            return "Entry[" + id + "]";
         }
     }
 

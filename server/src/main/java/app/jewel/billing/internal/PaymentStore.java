@@ -1,5 +1,6 @@
 package app.jewel.billing.internal;
 
+import app.jewel.billing.Bills.Found;
 import app.jewel.shared.time.DbTime;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -57,6 +58,18 @@ public class PaymentStore {
     public List<Payment> ofJob(JdbcClient tx, UUID jobId) {
         return tx.sql(READ + "where p.job_id = :job order by p.at desc, p.id desc").param("job", jobId)
                 .query(PaymentStore::row).list();
+    }
+
+    /** As for bills. The entry of a reversal has a number of the refunds. */
+    public List<Found> byNumber(JdbcClient tx, String letters, String year, String last, int most) {
+        return tx.sql(READ + """
+                where split_part(p.number, '/', 3) = :last
+                  and (cast(:year as text) is null or split_part(p.number, '/', 2) = :year)
+                  and (cast(:letters as text) is null or upper(split_part(p.number, '/', 1)) = :letters)
+                order by p.at desc, p.id desc limit :most
+                """).param("last", last).param("year", year).param("letters", letters).param("most", most)
+                .query((r, n) -> new Found(r.getObject("job_id", UUID.class), r.getString("kind").equals("RECEIPT") ? "RECEIPT" : "REFUND",
+                        r.getString("number"), r.getBoolean("reversed"))).list();
     }
 
     /** Newest first. {@code after} is null for the first page. */

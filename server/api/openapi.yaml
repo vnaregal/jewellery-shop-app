@@ -910,6 +910,25 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /search:
+    get:
+      operationId: search
+      summary: Find customers and documents
+      description: Finds customers as the customer list does, and orders by the number on an order, bill, receipt or refund. Leading zeros, spaces and letter case do not matter.
+      parameters:
+        - { name: text, in: query, description: "A name, part of a mobile number, or a document number such as 1001, 12, 26-27/12 or INV/26-27/0012.", schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: Up to 10 of each. An order comes once for each document that was found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SearchResult" }
+              example: {"customers":[{"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876500120","address":"Vidyanagar\nHubballi"}],"jobs":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","type":"ORDER","number":"ORD-1001","status":"DELIVERED","customerId":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","customerName":"ಕವಿತಾ ಹೆಗ್ಡೆ","foundBy":{"kind":"BILL","number":"INV/26-27/0012","cancelled":false}}]}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
   /calculations/preview:
     post:
       operationId: previewPrice
@@ -2429,6 +2448,34 @@ components:
             owes: { $ref: "#/components/schemas/Money", description: To pay on orders that were handed over. }
             dueLater: { $ref: "#/components/schemas/Money", description: To pay on orders that are booked and not handed over. }
             shopOwes: { $ref: "#/components/schemas/Money", description: What the shop owes the customer. }
+
+    SearchResult:
+      type: object
+      additionalProperties: false
+      required: [customers, jobs]
+      properties:
+        customers: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/CustomerEntry" } }
+        jobs: { type: array, maxItems: 10, description: "By order number first, then by bill, then by receipt and refund.", items: { $ref: "#/components/schemas/FoundJob" } }
+
+    FoundJob:
+      type: object
+      additionalProperties: false
+      required: [id, type, number, status, customerId, customerName, foundBy]
+      properties:
+        id: { type: string, format: uuid }
+        type: { enum: [ORDER, REPAIR, SALE] }
+        number: { type: [string, "null"] }
+        status: { type: string }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        foundBy:
+          type: object
+          additionalProperties: false
+          required: [kind, number, cancelled]
+          properties:
+            kind: { enum: [ORDER, BILL, RECEIPT, REFUND], description: The entry of a reversed payment is a REFUND too. }
+            number: { type: string }
+            cancelled: { type: boolean, description: "The order or bill was cancelled, or the payment was reversed." }
 
     CustomerJobPage:
       type: object

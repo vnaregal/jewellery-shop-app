@@ -69,6 +69,15 @@ public class Jobs {
         return store.find(tx, null, id, false);
     }
 
+    /** The whole number, such as ORD-1001. */
+    public Optional<Job> byNumber(JdbcClient tx, String number) {
+        return store.byNumber(tx, number);
+    }
+
+    public Map<UUID, Job> all(JdbcClient tx, Collection<UUID> ids) {
+        return store.all(tx, ids).stream().collect(Collectors.toMap(Job::id, j -> j));
+    }
+
     public Set<UUID> ofCustomer(JdbcClient tx, UUID customerId) {
         return store.ofCustomer(tx, customerId);
     }

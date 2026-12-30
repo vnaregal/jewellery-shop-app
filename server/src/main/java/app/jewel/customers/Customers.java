@@ -1,12 +1,15 @@
 package app.jewel.customers;
 
 import app.jewel.customers.internal.CustomerStore;
+import app.jewel.customers.internal.CustomerStore.After;
+import app.jewel.customers.internal.CustomerStore.Placed;
 import app.jewel.shared.error.ApiException;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -24,12 +27,22 @@ public class Customers {
         }
     }
 
+    /** What a list shows. */
+    public record Entry(UUID id, String name, String mobile, String address) {
+        @Override
+        public String toString() {
+            return "Entry[" + id + "]";
+        }
+    }
+
     /** A customer nobody else can change or give new work now. {@code open} means neither merged nor hidden. */
     public record Locked(UUID id, int version, boolean open) {
     }
 
     /** Instead of the name of a customer whose details were erased. */
     public static final String HIDDEN_NAME = "Hidden customer";
+
+    private static final Pattern PART_OF_A_NUMBER = Pattern.compile("[0-9 +-]*[0-9][0-9 +-]*");
 
     private final CustomerStore store;
 
@@ -92,6 +105,26 @@ public class Customers {
     /** One customer, without warnings. */
     public CustomerAnswer answer(JdbcClient tx, UUID id) {
         return new CustomerAnswer(store.find(tx, id).orElseThrow(ApiException::notFound), List.of());
+    }
+
+    /** Customers in use with this in their name or mobile number, newest first. */
+    public List<Entry> search(JdbcClient tx, String typed, int most) {
+        return page(tx, typed, null, most).stream().map(Placed::entry).toList();
+    }
+
+    /** {@code typed} is null for every customer, {@code after} for the first page. */
+    List<Placed> page(JdbcClient tx, String typed, After after, int count) {
+        boolean number = typed != null && PART_OF_A_NUMBER.matcher(typed).matches();
+        return store.search(tx, number ? null : typed, number ? withoutPrefix(typed) : null, after, count);
+    }
+
+    /** The digits to look for inside a ten-digit number: 098765, +91 98765 and 98765 all mean the same. */
+    private static String withoutPrefix(String typed) {
+        String digits = typed.replaceAll("[^0-9]", "");
+        if (typed.startsWith("+91") || digits.length() == 12 && digits.startsWith("91")) {
+            return digits.substring(2);
+        }
+        return digits.length() > 1 && digits.startsWith("0") ? digits.substring(1) : digits;
     }
 
     /** Never log these. */
