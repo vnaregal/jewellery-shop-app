@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 class WholeSaleTest extends BillingTest {
 
     private static final List<String> TABLES = List.of("job", "order_item", "price_calculation", "progress_event", "payment",
-            "old_gold", "invoice", "invoice_line", "delivery", "audit_log");
+            "old_gold", "invoice", "invoice_line", "delivery", "audit_log", "customer");
 
     private Map<String, Integer> rows() {
         Map<String, Integer> out = new LinkedHashMap<>();
@@ -21,7 +21,7 @@ class WholeSaleTest extends BillingTest {
         return out;
     }
 
-    private JsonNode twice(String path, String token, int status, Object body) {
+    private JsonNode twice(String path, String token, int status, Map<String, Object> body) {
         UUID key = UUID.randomUUID();
         Response first = save(path, token, key, body);
         done(first, status);
@@ -30,7 +30,9 @@ class WholeSaleTest extends BillingTest {
         done(again, status);
         assertThat(again.json()).as(path).isEqualTo(first.json());
         assertThat(rows()).as(path).isEqualTo(rows);
-        refused(save(path, token, key, fields("other", 1)), 409, "KEY_REUSED");
+        Map<String, Object> changed = new LinkedHashMap<>(body); // complete, so that only the key is wrong
+        changed.put("other", 1);
+        refused(save(path, token, key, changed), 409, "KEY_REUSED");
         return first.json();
     }
 
@@ -61,6 +63,23 @@ class WholeSaleTest extends BillingTest {
         assertThat(text(back, "balance", "due")).isEqualTo("0.00");
         twice(PAYMENTS + "/" + idOf(back) + "/reverse", shop.owner(), 201, fields("reason", "It was cash"));
         assertThat(due(o)).isEqualTo("-4672.00");
+    }
+
+    /** The shop may still put its records in order after the plan ended. */
+    @Test
+    void mergedAndHidden() {
+        JsonNode sale = sold();
+        String duplicate = customer.toString();
+        String kept = fx.customer(shop.id()).toString();
+        planUntil(today().minusDays(1));
+        String customers = API + "/customers/" + kept;
+        JsonNode merged = twice(customers + "/merge", shop.owner(), 200, body(0, "duplicateId", duplicate, "duplicateVersion", 0));
+        assertThat(text(merged, "address")).isEqualTo("1 Temple Street");
+        assertThat(text(read(sale), "customerId")).isEqualTo(kept);
+        assertThat(text(call("GET", API + "/search?text=1001", staff.token(), null).json(), "jobs", "0", "customerId")).isEqualTo(kept);
+        JsonNode hidden = twice(customers + "/hide", shop.owner(), 200, body(1, "reason", "Asked for it"));
+        assertThat(hidden.path("hidden").asBoolean(false)).isTrue();
+        assertThat(text(read(sale), "customerName")).isEqualTo("Hidden customer");
     }
 
     @Test

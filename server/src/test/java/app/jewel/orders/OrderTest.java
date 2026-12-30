@@ -152,11 +152,16 @@ public abstract class OrderTest extends HttpTest {
 
     /** Holds the order until both calls wait for it, so that they really meet. */
     protected List<Response> together(JsonNode order, Callable<Response> one, Callable<Response> two) throws Exception {
+        return togetherOn("job where id = '" + text(order, "id") + "'", one, two);
+    }
+
+    /** The same for another row, such as {@code customer where id = '...'}. */
+    protected List<Response> togetherOn(String row, Callable<Response> one, Callable<Response> two) throws Exception {
         List<Response> out = new ArrayList<>();
         try (Connection c = TestDb.get().owner().getConnection(); ExecutorService pool = Executors.newFixedThreadPool(2)) {
             c.setAutoCommit(false);
             try (var s = c.createStatement()) {
-                s.execute("select 1 from job where id = '" + text(order, "id") + "' for update");
+                s.execute("select 1 from " + row + " for update");
             }
             List<Future<Response>> calls;
             try {

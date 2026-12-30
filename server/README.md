@@ -2,9 +2,11 @@
 
 What works now: signing in, creating shops with their plans, a shop's settings, carats, ornament types, GST rates and
 users, daily gold rates, customers, custom orders from the estimate to the handover with the goldsmiths' own list,
-payments, old gold, bills and refunds. The calls are described in `api/openapi.yaml`.
+payments, old gold, bills and refunds, merging and hiding customers, what a customer owes, and one search for people and
+document numbers. The calls are described in `api/openapi.yaml`.
 Specs, in `docs/superpowers/specs/`: `2026-12-27-server-foundation-design.md`, `2026-12-27-sign-in-design.md`,
-`2026-12-27-shop-setup-design.md`, `2026-12-29-orders-design.md` and `2026-12-29-billing-design.md`.
+`2026-12-27-shop-setup-design.md`, `2026-12-29-orders-design.md`, `2026-12-29-billing-design.md` and
+`2026-12-29-customers-search-design.md`.
 
 ## Run it on your computer
 
@@ -89,6 +91,21 @@ curl -s -H "$O" -H "$J" -H "$(K)" $B/orders/<order id>/deliver -d '{"version":<v
 #   DELIVERED
 ```
 
+A second record of the same person, merged into the first one, and what the shop finds afterwards:
+
+```
+curl -s -H "$O" -H "$J" -H "$(K)" $B/customers -d '{"name":"Kavitha H","mobile":"9812345678","address":"Vidyanagar, Hubballi"}'
+#   saved, with the warning MOBILE_EXISTS and the id of the first record
+curl -s -H "$O" -H "$J" -H "$(K)" $B/customers/<customer id>/merge -d '{"version":0,"duplicateId":"<second id>","duplicateVersion":0}'
+#   the first record now has the address too; this cannot be undone
+curl -s -H "$O" $B/customers/<customer id>        # money: owes, dueLater, shopOwes
+curl -s -H "$O" $B/customers/<customer id>/jobs   # the orders, newest first
+curl -s -H "$O" "$B/search?text=0001"             # the bill 0001 and the receipt 0001 of ORD-1001
+curl -s -H "$O" "$B/search?text=kavitha"
+curl -s -H "$O" -H "$J" -H "$(K)" $B/customers/<customer id>/hide -d '{"version":1,"reason":"The customer asked for it"}'
+#   erases the personal details; the issued bill keeps its copy for the years in jewel.records.keep-years
+```
+
 ## Settings
 
 Set these as environment variables (`SPRING_DATASOURCE_URL`) or any other way Spring Boot reads settings.
@@ -104,7 +121,8 @@ Set these as environment variables (`SPRING_DATASOURCE_URL`) or any other way Sp
 | `jewel.behind-load-balancer` | `true` only when a load balancer adds `X-Forwarded-For` |
 | `jewel.min-app-version` | Older app versions show only an update page |
 | `jewel.sign-in.*` | Times and counts, with the design's values as defaults: `otp-life` 5m, `otp-tries` 5, `setup-life` 10m, `sms-per-day` 2000, `pin-tries` 5, `phone-unused` 30d, `session-idle` 15m, `token-life` 60m, `session-longest` 12h |
-| `jewel.cleaning.enabled` | `false` stops the hourly and daily deletion of old sign-in rows |
+| `jewel.records.keep-years` | Full financial years after which bills, payments and handovers of **hidden** customers lose the rest of the personal details. 7 to 30, usually 8; the server does not start with any other value. What is erased cannot come back |
+| `jewel.cleaning.enabled` | `false` stops the hourly and daily deletion of old sign-in rows, and the erasing above |
 
 Make a key with `openssl rand -base64 32`. To replace one, add it under the next number and set `current` to that number.
 Keep the old key: an OTP key for a day, a PIN key until nobody uses it (`pin_hash` in `device` starts with `k<n>$`).
@@ -184,6 +202,10 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 | `HandoverTest`, `AfterHandoverTest` | Only billed and paid, or on credit that the owner allows; a wrong bill found afterwards |
 | `RefundTest`, `ReversalTest`, `CancelWithMoneyTest` | Never more back than is owed; each entry is reversed once; money of a cancelled order is given back or kept |
 | `BillingTogetherTest`, `WholeSaleTest`, `BillingPrivacyTest` | Money, bill and handover by two people at the same moment, every save sent twice, after the plan ended, and with nothing personal in the log |
+| `MergeTest`, `HideTest` | Two records of one person become one, with all orders, money and one cash limit; hiding erases the details everywhere but in issued records, and not while anything is open |
+| `CustomerPageTest`, `SearchTest`, `DocumentNumberTest` | What a customer ordered and owes; finding people, and orders by any number on their papers, also by a cancelled bill or an earlier prefix |
+| `CustomerRulesTest`, `EraseRulesTest`, `OldDetailsTest` | Details in issued records are erased only for hidden customers, on the day the years are over, and by one database function that keeps at least 7 years |
+| `DirectoryTogetherTest`, `DirectoryPrivacyTest` | A record merged or hidden while somebody else uses it; no name, number or search text in the log |
 | `StartupTest`, `DevSecretsCheckTest` | The server refuses to start unsafely |
 | `SetupAccountsTest`, `CleaningTest` | First administrator, review account, deletion of old rows |
 | `ArchitectureTest` | Module boundaries (Spring Modulith), SQL names only its own module's tables, pricing has no database dependency |
@@ -195,9 +217,11 @@ The server must connect as `jewel_app` only. Row level security is enabled but n
 - `session` carries `tenant_id` so its shop link is a normal composite link.
 - Document numbers queue for an advisory lock before the counter row. Waiting for the row alone has no order, and under
   load a bill could wait until many later ones had passed it.
+- Hiding a customer leaves issued bills as they are. Later, only the database function `erase_old_details` can erase the copy
+  in them: the server's role has no right to change it.
 - No default privileges: a table added later is closed until its migration grants it.
 
 ## Not built yet
 
-The SMS provider, merging customers, photos, PDF documents and the Kannada check, the Flutter app, sales,
+The SMS provider, photos, PDF documents and the Kannada check, the Flutter app, sales,
 repairs, credit notes, reports, hosting and launch tests. Each is its own sub-project (spec section 1).
