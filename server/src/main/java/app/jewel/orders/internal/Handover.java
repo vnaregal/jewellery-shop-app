@@ -42,9 +42,9 @@ public class Handover {
     public void deliver(JdbcClient tx, Principal person, UUID orderId, Fields f) {
         int version = f.version();
         String recipient = f.text("recipient", null, 100, Need.REQUIRED);
-        Boolean approve = f.flag("approveCredit", false);
+        BigDecimal approved = f.decimal("approvedCredit", null, 12, 2, Need.OPTIONAL);
         f.check();
-        if (approve && person.role() != Role.OWNER) {
+        if (approved != null && person.role() != Role.OWNER) {
             throw new ApiException(403, "OWNER_ONLY");
         }
         Job order = jobs.lock(tx, Orders.TYPE, orderId);
@@ -59,7 +59,7 @@ public class Handover {
         }
         BigDecimal due = jobs.balance(tx, orderId).due();
         boolean open = due.compareTo(BigDecimal.ONE) >= 0;
-        if (open && !approve) {
+        if (open && (approved == null || approved.compareTo(due) != 0)) { // the owner saw another amount, or none
             throw new ApiException(409, "BALANCE_DUE", Map.of("due", due));
         }
         BigDecimal credit = open ? due : NOTHING;

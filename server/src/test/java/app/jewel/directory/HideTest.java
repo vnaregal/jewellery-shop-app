@@ -22,7 +22,7 @@ class HideTest extends DirectoryTest {
         JsonNode order = finish(book(orderFor(customer)));
         paid(order, "UPI", paid, "acknowledge", List.of("MORE_THAN_DUE"));
         billed(order, "123534.00", "acknowledge", List.of("ADDRESS_NEEDED"));
-        done(deliver(order, shop.owner(), "approveCredit", true), 200);
+        done(deliver(order, shop.owner(), "approvedCredit", "1.00"), 200);
         return order;
     }
 

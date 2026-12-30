@@ -1618,7 +1618,7 @@ paths:
     post:
       operationId: deliverOrder
       summary: Hand the finished order over
-      description: Needs an active bill. When a rupee or more is still to pay, only the owner can go on, with `approveCredit`.
+      description: "Needs an active bill. When a rupee or more is still to pay, only the owner can go on, with `approvedCredit`: the due amount on the screen. When another amount is due by then, nothing is handed over."
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, description: "Made by the app for one Save. Keep it until there is a clear answer.", schema: { type: string, format: uuid } }
@@ -3293,7 +3293,7 @@ components:
       properties:
         version: { $ref: "#/components/schemas/Version" }
         recipient: { type: string, minLength: 1, maxLength: 100, description: Who took the ornaments. }
-        approveCredit: { type: boolean, default: false, description: Owner only. }
+        approvedCredit: { type: string, description: "Owner only: the due amount they saw and allow to be paid later. Ignored when less than a rupee is due." }
 
     RefundNew:
       type: object

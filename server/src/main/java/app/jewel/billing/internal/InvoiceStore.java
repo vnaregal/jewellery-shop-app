@@ -82,8 +82,11 @@ public class InvoiceStore {
 
     /** Jobs that had a bill and have none now. */
     public Set<UUID> withoutActive(JdbcClient tx) {
-        return new HashSet<>(tx.sql("select job_id from invoice group by job_id having bool_and(status <> 'ISSUED')")
-                .query(UUID.class).list());
+        // Starts from the few bills that are not active, so it does not read every bill of the shop.
+        return new HashSet<>(tx.sql("""
+                select distinct i.job_id from invoice i where i.status <> 'ISSUED'
+                  and not exists (select 1 from invoice a where a.job_id = i.job_id and a.status = 'ISSUED')
+                """).query(UUID.class).list());
     }
 
     /** Newest first. {@code last} is the last part of the number as it is printed; {@code letters} and {@code year} may be null. */

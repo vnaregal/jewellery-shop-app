@@ -53,6 +53,27 @@ class PanTest extends BillingTest {
         paid(order, "CASH", "200000");
     }
 
+    /** The person at the counter may show another card than the saved one. The bill keeps what they showed. */
+    @Test
+    void anotherOneOnTheBill() {
+        db.sql("update customer set pan = 'ABCDE1234F' where id = :c").param("c", customer).update();
+        JsonNode first = finish(order);
+        billed(first, text(read(first), "balance", "billTotal"), "customerPan", PAN);
+        assertThat(onBill(first)).isEqualTo(PAN);
+        assertThat(audit(shop.id()).getLast().after().path("panGiven").asBoolean(false)).isTrue();
+        assertThat(db.sql("select pan from customer where id = :c").param("c", customer).query(String.class).single()).isEqualTo("ABCDE1234F");
+
+        JsonNode second = finish(book(draft(item("grossWeight", "50"))));
+        billed(second, text(read(second), "balance", "billTotal"));
+        assertThat(onBill(second)).isEqualTo("ABCDE1234F");
+        assertThat(audit(shop.id()).getLast().after().has("panGiven")).isFalse();
+    }
+
+    private String onBill(JsonNode order) {
+        return db.sql("select customer_copy ->> 'pan' from invoice where job_id = cast(:j as uuid)").param("j", text(order, "id"))
+                .query(String.class).single();
+    }
+
     @Test
     void notForUpi() {
         paid(order, "UPI", "300000");

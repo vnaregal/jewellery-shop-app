@@ -37,6 +37,19 @@ class AfterHandoverTest extends BillingTest {
         refused(deliver(now, staff.token()), 409, "STEP_NOT_ALLOWED");
     }
 
+    /** There is no goldsmith and no date to keep any more. */
+    @Test
+    void notesAndDateStay() {
+        JsonNode o = read(sold());
+        done(cancelBill(UUID.fromString(text(o, "bill", "id"))), 200);
+        refused(details(o, shop.owner(), "designNotes", "Heavier hook"), 409, "STEP_NOT_ALLOWED");
+        refused(details(o, shop.owner(), "promisedOn", today().plusDays(5).toString()), 409, "STEP_NOT_ALLOWED");
+        assertThat(read(o).path("items")).isEqualTo(o.path("items"));
+        JsonNode i = o.path("items").path(0);
+        done(details(o, shop.owner(), "designNotes", text(i, "designNotes"), "promisedOn", text(i, "promisedOn"), "huid", "AB12CD"), 200);
+        assertThat(text(read(o), "items", "0", "huid")).isEqualTo("AB12CD");
+    }
+
     @Test
     void nothingElse() {
         JsonNode o = read(sold());

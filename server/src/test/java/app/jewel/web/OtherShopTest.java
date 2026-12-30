@@ -65,7 +65,8 @@ class OtherShopTest extends HttpTest {
         out.put("POST /invoices/{id}/cancel", new Try("/invoices/" + billed() + "/cancel", fields("reason", "Wrong")));
         String handedOver = db.sql("select job_id from invoice where id = cast(:i as uuid)").param("i", billed())
                 .query(String.class).single();
-        out.put("POST /orders/{id}/deliver", new Try("/orders/" + handedOver + "/deliver", body(2, "recipient", "Asha", "approveCredit", true)));
+        out.put("POST /orders/{id}/deliver", new Try("/orders/" + handedOver + "/deliver", body(2, "recipient", "Asha", "approvedCredit",
+                db.sql("select total::text from invoice where job_id = cast(:j as uuid)").param("j", handedOver).query(String.class).single())));
         out.put("POST /payments/{id}/refund", new Try("/payments/" + paid() + "/refund", fields("amount", "1", "method", "UPI", "reason", "No")));
         out.put("POST /payments/{id}/reverse", new Try("/payments/" + paid() + "/reverse", fields("reason", "No")));
         out.put("GET /invoices/{id}", new Try("/invoices/" + billed(), null));

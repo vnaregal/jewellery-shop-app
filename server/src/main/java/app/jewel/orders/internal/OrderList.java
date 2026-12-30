@@ -54,10 +54,10 @@ public class OrderList {
             statuses.retainAll(BEING_MADE);
             only = items.jobsWithLateItems(tx, today);
         }
-        Set<UUID> toBill = bills.toBillAgain(tx);
         if (billNeeded) {
+            Set<UUID> toBill = bills.toBillAgain(tx);
             statuses.retainAll(Set.of("DELIVERED"));
-            only = only == null ? new HashSet<>(toBill) : only;
+            only = only == null ? toBill : only;
             only.retainAll(toBill);
         }
         if (goldsmithId != null) {
@@ -69,10 +69,11 @@ public class OrderList {
         }
         Page<Job> page = Page.of(jobs.newest(tx, Orders.TYPE, statuses, only, after, limit + 1), limit,
                 j -> Cursor.write(j.createdAt().toString(), j.id().toString()));
-        return new Page<>(rows(tx, page.items(), today, toBill), page.nextCursor());
+        return new Page<>(rows(tx, page.items(), today), page.nextCursor());
     }
 
-    private List<OrderRow> rows(JdbcClient tx, List<Job> shown, LocalDate today, Set<UUID> toBill) {
+    private List<OrderRow> rows(JdbcClient tx, List<Job> shown, LocalDate today) {
+        Set<UUID> toBill = bills.toBillAgain(tx, shown.stream().filter(j -> j.status().equals("DELIVERED")).map(Job::id).toList());
         Map<UUID, List<Item>> itemsOf = items.ofJobs(tx, shown.stream().map(Job::id).toList()).stream()
                 .filter(i -> !i.removed()).collect(Collectors.groupingBy(Item::jobId));
         Map<UUID, String> names = customers.names(tx, shown.stream().map(Job::customerId).collect(Collectors.toSet()));
@@ -83,7 +84,7 @@ public class OrderList {
             return new OrderRow(j.id(), j.number(), j.status(), j.customerId(), names.get(j.customerId()), j.estimateTotal(),
                     j.bookedAt() != null, its.size(), next,
                     BEING_MADE.contains(j.status()) && next != null && next.isBefore(today),
-                    j.status().equals("DELIVERED") && toBill.contains(j.id()), j.createdAt());
+                    toBill.contains(j.id()), j.createdAt());
         }).toList();
     }
 }

@@ -267,6 +267,10 @@ public class Orders {
             Item next = now.withDetails(ItemReader.description(f, now), ItemReader.designNotes(f, now),
                     ItemReader.promisedOn(f, now), ItemReader.huid(f, now));
             f.check();
+            if (open.job.status().equals(DELIVERED)
+                    && !(Objects.equals(next.designNotes(), now.designNotes()) && Objects.equals(next.promisedOn(), now.promisedOn()))) {
+                throw stepNotAllowed();
+            }
             ItemReader.checkDate(next.promisedOn(), now.promisedOn(), days.today(tx, person.tenantId()));
             return next.equals(now) ? null : next;
         });

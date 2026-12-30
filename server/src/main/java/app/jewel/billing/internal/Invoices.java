@@ -108,7 +108,7 @@ public class Invoices {
         if (registered) {
             completeForGst(items, customer, answers);
         }
-        String panOnBill = customer.pan() != null ? customer.pan() : pan;
+        String panOnBill = pan != null ? pan : customer.pan();
         MoneyRules.panWhenNeeded(settings.limits(tx), totals.total(), panOnBill != null, answers);
 
         String year = Numbering.financialYear(today);

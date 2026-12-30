@@ -46,7 +46,7 @@ class CustomerPageTest extends DirectoryTest {
         JsonNode onCredit = finish(book(orderFor(customer)));
         billed(onCredit, "123534.00");
         paid(onCredit, "UPI", "23534");
-        done(deliver(onCredit, shop.owner(), "approveCredit", true), 200);
+        done(deliver(onCredit, shop.owner(), "approvedCredit", "100000"), 200);
         JsonNode overpaid = book(orderFor(customer));
         paid(overpaid, "UPI", "130000", "acknowledge", List.of("MORE_THAN_DUE"));
         JsonNode cancelled = book(orderFor(customer));

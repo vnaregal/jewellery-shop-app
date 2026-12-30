@@ -24,7 +24,7 @@ class BillingPrivacyTest extends BillingTest {
             refused(bill(o, "1", "customerPan", PAN), 409, "TOTAL_CHANGED");
             JsonNode b = billed(o, "123534.00", "customerPan", PAN);
             refused(deliver(o, staff.token(), "recipient", "Zeburecipient"), 409, "BALANCE_DUE");
-            done(deliver(o, shop.owner(), "recipient", "Zeburecipient", "approveCredit", true), 200);
+            done(deliver(o, shop.owner(), "recipient", "Zeburecipient", "approvedCredit", due(o)), 200);
             String cancel = INVOICES + "/" + text(b, "id") + "/cancel";
             done(saveNew(cancel, shop.owner(), fields("reason", "Zebureason")), 200);
             refused(saveNew(cancel, shop.owner(), fields("reason", "Zebureason")), 409, "STEP_NOT_ALLOWED");

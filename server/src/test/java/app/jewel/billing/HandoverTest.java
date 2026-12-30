@@ -54,8 +54,10 @@ class HandoverTest extends BillingTest {
         billed(o, "123534.00");
         paid(o, "UPI", "23534");
         refused(deliver(o, shop.owner()), 409, "BALANCE_DUE");
-        refused(deliver(o, staff.token(), "approveCredit", true), 403, "OWNER_ONLY");
-        done(deliver(o, shop.owner(), "approveCredit", true), 200);
+        refused(deliver(o, staff.token(), "approvedCredit", "100000"), 403, "OWNER_ONLY");
+        refused(deliver(o, shop.owner(), "approvedCredit", "x"), 400, "FIELD_INVALID");
+        refused(deliver(o, shop.owner(), "approveCredit", true), 409, "BALANCE_DUE"); // the field of before approves nothing
+        done(deliver(o, shop.owner(), "approvedCredit", "100000"), 200);
         JsonNode now = read(o);
         assertThat(text(now, "delivery", "creditAmount")).isEqualTo("100000.00");
         assertThat(text(now, "delivery", "creditApprovedBy")).isNotBlank();
@@ -63,11 +65,42 @@ class HandoverTest extends BillingTest {
         assertThat(text(paid(o, "UPI", "100000"), "balance", "due")).isEqualTo("0.00");
     }
 
+    /** The owner approves the amount on the screen, not whatever is due by then. */
+    @Test
+    void anotherAmountThanTheOwnerSaw() {
+        JsonNode o = finished();
+        billed(o, "123534.00");
+        JsonNode first = paid(o, "UPI", "20000");
+        paid(o, "UPI", "3534");
+        done(reverse(first), 201);
+        Response more = deliver(o, shop.owner(), "approvedCredit", "100000.00");
+        refused(more, 409, "BALANCE_DUE");
+        assertThat(text(more.json(), "params", "due")).isEqualTo("120000.00");
+        paid(o, "UPI", "50000");
+        Response less = deliver(o, shop.owner(), "approvedCredit", "120000.00");
+        refused(less, 409, "BALANCE_DUE");
+        assertThat(text(less.json(), "params", "due")).isEqualTo("70000.00");
+        assertThat(count("delivery")).isZero();
+        assertThat(text(read(o), "status")).isEqualTo("READY");
+        done(deliver(o, shop.owner(), "approvedCredit", "70000"), 200);
+        assertThat(text(read(o), "delivery", "creditAmount")).isEqualTo("70000.00");
+    }
+
+    @Test
+    void approvedButNotNeeded() {
+        JsonNode o = finished();
+        billed(o, "123534.00");
+        paid(o, "UPI", "123533.01");
+        done(deliver(o, shop.owner(), "approvedCredit", "500"), 200);
+        assertThat(text(read(o), "delivery", "creditAmount")).isEqualTo("0.00");
+        assertThat(read(o).path("delivery").path("creditApprovedBy").isNull()).isTrue();
+    }
+
     @Test
     void whenItIsNotPossible() {
         refused(deliver(booked(), staff.token()), 409, "STEP_NOT_ALLOWED");
         JsonNode o = finished();
-        refused(deliver(o, shop.owner(), "approveCredit", true), 409, "BILL_NEEDED");
+        refused(deliver(o, shop.owner(), "approvedCredit", "123534"), 409, "BILL_NEEDED");
         billed(o, "123534.00");
         refused(deliver(o, shop.owner(), "recipient", " "), 400, "FIELD_INVALID");
         refused(deliver(o, shop.owner(), "version", 0), 409, "VERSION_CHANGED");
@@ -99,5 +132,28 @@ class HandoverTest extends BillingTest {
         assertThat(each(rows, "billNeeded")).containsExactly("false", "true");
         billed(sold, "123534.00");
         assertThat(listed("billNeeded=true")).isEmpty();
+    }
+
+    @Test
+    void ordersWithoutTheirBillInPages() {
+        List<String> wanted = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            JsonNode sold = read(sold());
+            done(cancelBill(UUID.fromString(text(sold, "bill", "id"))), 200);
+            wanted.addFirst(text(sold, "id"));
+            later(java.time.Duration.ofMinutes(1));
+            sold();
+        }
+        List<String> shown = new java.util.ArrayList<>();
+        String cursor = "";
+        while (cursor != null) {
+            JsonNode page = call("GET", ORDERS + "?billNeeded=true&limit=1" + cursor, staff.token(), null).json();
+            assertThat(each(page.path("items"), "billNeeded")).containsExactly("true");
+            shown.addAll(each(page.path("items"), "id"));
+            cursor = page.path("nextCursor").isNull() ? null : "&cursor=" + text(page, "nextCursor");
+        }
+        assertThat(shown).isEqualTo(wanted);
+        JsonNode all = call("GET", ORDERS, staff.token(), null).json().path("items");
+        assertThat(each(all, "billNeeded")).containsExactly("false", "true", "false", "true", "false", "true");
     }
 }
