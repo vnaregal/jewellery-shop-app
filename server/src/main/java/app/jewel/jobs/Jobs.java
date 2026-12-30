@@ -34,6 +34,13 @@ public class Jobs {
     public record Balance(boolean estimated, BigDecimal billTotal, BigDecimal netPayments, BigDecimal due) {
     }
 
+    /**
+     * What a customer owes for finished work, will owe for booked work, and is owed by the shop. Estimates and cancelled jobs
+     * count in none of them.
+     */
+    public record Money(BigDecimal owes, BigDecimal dueLater, BigDecimal shopOwes) {
+    }
+
     /** The last row of the page before. */
     public record After(Instant createdAt, UUID id) {
     }
@@ -74,6 +81,16 @@ public class Jobs {
     /** Newest first. {@code only} is null when every job may be shown, {@code after} for the first page. */
     public List<Job> newest(JdbcClient tx, String type, Set<String> statuses, Set<UUID> only, After after, int limit) {
         return store.newest(tx, type, statuses, only, after, limit);
+    }
+
+    /** One customer's jobs of every type and status, newest first. */
+    public List<Job> newestOf(JdbcClient tx, UUID customerId, After after, int limit) {
+        return store.newestOf(tx, customerId, after, limit);
+    }
+
+    /** What is open between the shop and this customer. */
+    public Money money(JdbcClient tx, UUID customerId) {
+        return store.money(tx, customerId);
     }
 
     /** Waits until nobody else changes this job. */

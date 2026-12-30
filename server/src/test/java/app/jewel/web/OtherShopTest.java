@@ -45,6 +45,7 @@ class OtherShopTest extends HttpTest {
         out.put("PATCH /users/{id}", new Try("/users/" + staff, body(0, "name", "Changed")));
         out.put("POST /users/{id}/sign-out", new Try("/users/" + staff + "/sign-out", null));
         out.put("GET /customers/{id}", new Try("/customers/" + theirCustomer, null));
+        out.put("GET /customers/{id}/jobs", new Try("/customers/" + theirCustomer + "/jobs", null));
         out.put("PATCH /customers/{id}", new Try("/customers/" + theirCustomer, body(0, "name", "Changed")));
         out.put("POST /customers/{id}/merge", new Try("/customers/" + fx.customer(theirs.id()) + "/merge",
                 body(0, "duplicateId", fx.customer(theirs.id()).toString(), "duplicateVersion", 0)));

@@ -1,8 +1,8 @@
 package app.jewel.directory.internal;
 
 import app.jewel.audit.Audit;
-import app.jewel.customers.CustomerAnswer;
 import app.jewel.customers.Customers;
+import app.jewel.directory.internal.CustomerPages.CustomerPage;
 import app.jewel.jobs.Job;
 import app.jewel.jobs.Jobs;
 import app.jewel.shared.error.ApiException;
@@ -23,17 +23,19 @@ public class Merging {
     private final Closing closing;
     private final Customers customers;
     private final Jobs jobs;
+    private final CustomerPages pages;
     private final Audit audit;
 
-    Merging(Closing closing, Customers customers, Jobs jobs, Audit audit) {
+    Merging(Closing closing, Customers customers, Jobs jobs, CustomerPages pages, Audit audit) {
         this.closing = closing;
         this.customers = customers;
         this.jobs = jobs;
+        this.pages = pages;
         this.audit = audit;
     }
 
     /** The versions are those the owner saw. */
-    public CustomerAnswer merge(JdbcClient tx, Principal person, UUID keptId, int version, UUID duplicateId, int duplicateVersion) {
+    public CustomerPage merge(JdbcClient tx, Principal person, UUID keptId, int version, UUID duplicateId, int duplicateVersion) {
         if (keptId.equals(duplicateId)) {
             throw ApiException.invalidField("duplicateId");
         }
@@ -43,6 +45,6 @@ public class Merging {
         jobs.moveTo(tx, moved, keptId);
         audit.record(tx, person.tenantId(), person.membershipId(), "CUSTOMERS_MERGED", "customer", keptId, null,
                 new Merged(duplicateId, moved.size()), null);
-        return customers.answer(tx, keptId);
+        return pages.read(tx, keptId);
     }
 }

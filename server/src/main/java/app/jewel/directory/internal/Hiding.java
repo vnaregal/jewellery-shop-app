@@ -1,8 +1,8 @@
 package app.jewel.directory.internal;
 
 import app.jewel.audit.Audit;
-import app.jewel.customers.CustomerAnswer;
 import app.jewel.customers.Customers;
+import app.jewel.directory.internal.CustomerPages.CustomerPage;
 import app.jewel.jobs.Job;
 import app.jewel.jobs.Jobs;
 import app.jewel.jobs.Jobs.Balance;
@@ -33,18 +33,20 @@ public class Hiding {
     private final Closing closing;
     private final Customers customers;
     private final Jobs jobs;
+    private final CustomerPages pages;
     private final Audit audit;
     private final Clock clock;
 
-    Hiding(Closing closing, Customers customers, Jobs jobs, Audit audit, Clock clock) {
+    Hiding(Closing closing, Customers customers, Jobs jobs, CustomerPages pages, Audit audit, Clock clock) {
         this.closing = closing;
         this.customers = customers;
         this.jobs = jobs;
+        this.pages = pages;
         this.audit = audit;
         this.clock = clock;
     }
 
-    public CustomerAnswer hide(JdbcClient tx, Principal person, UUID id, int version, String reason) {
+    public CustomerPage hide(JdbcClient tx, Principal person, UUID id, int version, String reason) {
         List<Job> theirs = closing.lock(tx, Map.of(id, version));
         Map<UUID, Balance> balances = jobs.balances(tx, theirs.stream().map(Job::id).toList());
         List<Open> open = theirs.stream().filter(j -> !finished(j, balances.get(j.id()))).sorted(Comparator.comparing(Job::createdAt))
@@ -54,7 +56,7 @@ public class Hiding {
         }
         int merged = customers.erase(tx, id, clock.instant());
         audit.record(tx, person.tenantId(), person.membershipId(), "CUSTOMER_HIDDEN", "customer", id, null, new Hidden(merged), reason);
-        return customers.answer(tx, id);
+        return pages.read(tx, id);
     }
 
     /** Nothing is left to do, and less than a rupee is owed either way. */

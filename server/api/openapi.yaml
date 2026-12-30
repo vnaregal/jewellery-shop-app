@@ -796,8 +796,8 @@ paths:
           description: The customer
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Customer" }
-              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","mergedIntoId":null,"hidden":false,"version":0,"warnings":[]}
+              schema: { $ref: "#/components/schemas/CustomerRead" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","mergedIntoId":null,"hidden":false,"version":0,"warnings":[],"money":{"owes":"0.00","dueLater":"0.00","shopOwes":"0.00"}}
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -830,6 +830,27 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+  /customers/{id}/jobs:
+    get:
+      operationId: listCustomerJobs
+      summary: A customer's orders, newest first
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: cursor, in: query, description: The nextCursor of the page before., schema: { type: string } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerJobPage" }
+              example: {"items":[{"id":"5d2f6f0e-8c55-4c1a-b0a4-7f8f6a3e2b10","type":"ORDER","number":"ORD-1001","status":"DELIVERED","businessDate":"2026-12-29","total":"123534.00","due":"55534.00","estimated":false}],"nextCursor":null}
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "500": { $ref: "#/components/responses/Unexpected" }
   /customers/{id}/merge:
     post:
       operationId: mergeCustomer
@@ -849,8 +870,8 @@ paths:
           description: The customer now
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Customer" }
-              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","mergedIntoId":null,"hidden":false,"version":1,"warnings":[]}
+              schema: { $ref: "#/components/schemas/CustomerRead" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"ಕವಿತಾ ಹೆಗ್ಡೆ","mobile":"+919876543210","address":"Vidyanagar\nHubballi","deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":true,"messageConsentAt":"2026-12-28T04:30:00Z","mergedIntoId":null,"hidden":false,"version":1,"warnings":[],"money":{"owes":"0.00","dueLater":"0.00","shopOwes":"0.00"}}
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -878,8 +899,8 @@ paths:
           description: What is left
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Customer" }
-              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Hidden customer","mobile":null,"address":null,"deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":false,"messageConsentAt":null,"mergedIntoId":null,"hidden":true,"version":1,"warnings":[]}
+              schema: { $ref: "#/components/schemas/CustomerRead" }
+              example: {"id":"0b7c1e52-6a1f-4d0e-9a55-3f0f2f6f1a01","name":"Hidden customer","mobile":null,"address":null,"deliveryAddress":null,"stateCode":null,"email":null,"pan":null,"gstin":null,"messageConsent":false,"messageConsentAt":null,"mergedIntoId":null,"hidden":true,"version":1,"warnings":[],"money":{"owes":"0.00","dueLater":"0.00","shopOwes":"0.00"}}
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2378,6 +2399,58 @@ components:
         hidden: { type: boolean, description: The personal details were erased. }
         version: { $ref: "#/components/schemas/Version" }
         warnings: { type: array, items: { $ref: "#/components/schemas/Warning" } }
+
+    CustomerRead:
+      type: object
+      additionalProperties: false
+      required: [id, name, mobile, address, deliveryAddress, stateCode, email, pan, gstin, messageConsent, messageConsentAt, mergedIntoId, hidden, version, warnings, money]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mobile: { type: [string, "null"] }
+        address: { type: [string, "null"] }
+        deliveryAddress: { type: [string, "null"] }
+        stateCode: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        pan: { type: [string, "null"] }
+        gstin: { type: [string, "null"] }
+        messageConsent: { type: boolean }
+        messageConsentAt: { type: [string, "null"], format: date-time }
+        mergedIntoId: { type: [string, "null"], format: uuid, description: The record that is used instead. This one cannot be changed. }
+        hidden: { type: boolean, description: The personal details were erased. }
+        version: { $ref: "#/components/schemas/Version" }
+        warnings: { type: array, items: { $ref: "#/components/schemas/Warning" } }
+        money:
+          type: object
+          additionalProperties: false
+          required: [owes, dueLater, shopOwes]
+          description: Estimates and cancelled orders do not count.
+          properties:
+            owes: { $ref: "#/components/schemas/Money", description: To pay on orders that were handed over. }
+            dueLater: { $ref: "#/components/schemas/Money", description: To pay on orders that are booked and not handed over. }
+            shopOwes: { $ref: "#/components/schemas/Money", description: What the shop owes the customer. }
+
+    CustomerJobPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CustomerJob" } }
+        nextCursor: { type: [string, "null"] }
+
+    CustomerJob:
+      type: object
+      additionalProperties: false
+      required: [id, type, number, status, businessDate, total, due, estimated]
+      properties:
+        id: { type: string, format: uuid }
+        type: { enum: [ORDER, REPAIR, SALE] }
+        number: { type: [string, "null"] }
+        status: { type: string }
+        businessDate: { type: string, format: date }
+        total: { $ref: "#/components/schemas/Money" }
+        due: { oneOf: [{ $ref: "#/components/schemas/SignedMoney" }, { type: "null" }], description: Null for an estimate. }
+        estimated: { type: boolean, description: Not billed yet. }
 
     CustomerNew:
       type: object

@@ -88,12 +88,6 @@ class CustomerController {
         return digits.length() > 1 && digits.startsWith("0") ? digits.substring(1) : digits;
     }
 
-    @RequiresRole({Role.OWNER, Role.STAFF})
-    @GetMapping("/{id}")
-    CustomerAnswer read(@PathVariable UUID id, @AuthenticationPrincipal Principal person) {
-        return tenantTx.run(person.tenantId(), tx -> new CustomerAnswer(find(tx, id), List.of()));
-    }
-
     /** The app may send this twice on a weak connection, so it needs a key. */
     @RequiresRole({Role.OWNER, Role.STAFF})
     @PostMapping
