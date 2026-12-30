@@ -43,7 +43,7 @@ New in this spec. **Please check these:**
 | Hiding: "money owed" | ₹1 or more, either way. An order handed over without an active bill also stops it | Less than ₹1 counts as settled, as at handover. The next bill needs the customer's details |
 | Hiding: estimates | An estimate that was never booked stops it too. Staff cancel it first | Otherwise it could be booked for "Hidden customer" |
 | After hiding | No bill of this customer can be cancelled: `CUSTOMER_HIDDEN`. Payments can still be corrected | A new bill could not show who bought |
-| Bills, payer PANs and the name of the person who collected | Kept for a set number of years after the customer was hidden, then erased as well. See section 6 | The shop needs them for tax first. The number of years is a setting, as asked |
+| Bills, payer PANs and the name of the person who collected | Once the customer is hidden, erased as well when the order is old enough: a set number of years after its last bill, payment or handover, not after the hiding. See section 6 | The shop needs them for tax first. The number of years is a setting, as asked |
 | Where the years are set | One server setting for all shops, not a choice of each owner | The same law applies to every shop, and a wrong value would destroy records |
 | Shortest time allowed | 7 years. The default is 8 | GST law asks for 72 months from the due date of the yearly return, which is almost 7 years after the financial year. **CA to confirm** |
 | Merged and hidden records | Cannot be changed or get new orders | The kept record is the only one in use |
@@ -99,6 +99,8 @@ merged or hidden at that moment.
   value.
 - The time runs from the end of the financial year (31 March) of the newest bill, payment or handover of the order. With 8
   years, an order last touched in 2026-27 is due on 1 April 2035.
+- The day of hiding does not count. When a customer is hidden whose orders are already that old, their details are erased at
+  the next daily run. The app says so before the owner confirms.
 - Once a day the server looks for orders of **hidden** customers that are due, and erases there: in the bill's copy the name
   ("Hidden customer"), addresses, state, mobile, GST number and PAN; the payer's PAN; and the recipient ("Hidden").
 - Numbers, dates, items, tax and totals stay, so the accounts and the number series remain complete.
