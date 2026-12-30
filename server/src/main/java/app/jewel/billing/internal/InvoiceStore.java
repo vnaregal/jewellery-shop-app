@@ -30,6 +30,15 @@ public class InvoiceStore {
     public record Filter(UUID jobId, LocalDate from, LocalDate to, String status) {
     }
 
+    /** Its first condition must be one that an index can answer under row level security: see V7. */
+    static final String BY_NUMBER = """
+            select job_id, number, status from invoice
+            where last_part = :last
+              and (cast(:year as text) is null or split_part(number, '/', 2) = :year)
+              and (cast(:letters as text) is null or upper(split_part(number, '/', 1)) = :letters)
+            order by issued_at desc, id desc limit :most
+            """;
+
     private final JsonMapper json;
 
     InvoiceStore(JsonMapper json) {
@@ -91,13 +100,7 @@ public class InvoiceStore {
 
     /** Newest first. {@code last} is the last part of the number as it is printed; {@code letters} and {@code year} may be null. */
     public List<Found> byNumber(JdbcClient tx, String letters, String year, String last, int most) {
-        return tx.sql("""
-                select job_id, number, status from invoice
-                where split_part(number, '/', 3) = :last
-                  and (cast(:year as text) is null or split_part(number, '/', 2) = :year)
-                  and (cast(:letters as text) is null or upper(split_part(number, '/', 1)) = :letters)
-                order by issued_at desc, id desc limit :most
-                """).param("last", last).param("year", year).param("letters", letters).param("most", most)
+        return tx.sql(BY_NUMBER).param("last", last).param("year", year).param("letters", letters).param("most", most)
                 .query((r, n) -> new Found(r.getObject("job_id", UUID.class), "BILL", r.getString("number"),
                         r.getString("status").equals("CANCELLED"))).list();
     }

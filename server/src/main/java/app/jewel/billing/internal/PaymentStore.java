@@ -36,6 +36,14 @@ public class PaymentStore {
     static final String READ = "select *, exists (select 1 from payment r where r.original_id = p.id "
             + "and r.kind = 'REVERSAL') as reversed from payment p ";
 
+    /** Its first condition must be one that an index can answer under row level security: see V7. */
+    static final String BY_NUMBER = READ + """
+            where p.last_part = :last
+              and (cast(:year as text) is null or split_part(p.number, '/', 2) = :year)
+              and (cast(:letters as text) is null or upper(split_part(p.number, '/', 1)) = :letters)
+            order by p.at desc, p.id desc limit :most
+            """;
+
     public Payment add(JdbcClient tx, UUID tenantId, Entry e) {
         UUID id = tx.sql("""
                 insert into payment (tenant_id, job_id, number, kind, method, amount, direction, reference, original_id,
@@ -62,12 +70,7 @@ public class PaymentStore {
 
     /** As for bills. The entry of a reversal has a number of the refunds. */
     public List<Found> byNumber(JdbcClient tx, String letters, String year, String last, int most) {
-        return tx.sql(READ + """
-                where split_part(p.number, '/', 3) = :last
-                  and (cast(:year as text) is null or split_part(p.number, '/', 2) = :year)
-                  and (cast(:letters as text) is null or upper(split_part(p.number, '/', 1)) = :letters)
-                order by p.at desc, p.id desc limit :most
-                """).param("last", last).param("year", year).param("letters", letters).param("most", most)
+        return tx.sql(BY_NUMBER).param("last", last).param("year", year).param("letters", letters).param("most", most)
                 .query((r, n) -> new Found(r.getObject("job_id", UUID.class), r.getString("kind").equals("RECEIPT") ? "RECEIPT" : "REFUND",
                         r.getString("number"), r.getBoolean("reversed"))).list();
     }
