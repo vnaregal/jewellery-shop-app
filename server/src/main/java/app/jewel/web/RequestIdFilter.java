@@ -7,8 +7,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -22,7 +20,6 @@ import tools.jackson.databind.json.JsonMapper;
 class RequestIdFilter extends OncePerRequestFilter {
 
     static final String HEADER = "X-Request-Id";
-    private static final Logger LOG = LoggerFactory.getLogger(RequestIdFilter.class);
 
     private final JsonMapper json;
 
@@ -40,12 +37,12 @@ class RequestIdFilter extends OncePerRequestFilter {
         try {
             chain.doFilter(request, response);
         } catch (RuntimeException | ServletException e) {
-            LOG.error("Unexpected error", e);
+            Problem answer = ErrorAnswers.unhandled(e);
             if (response.isCommitted()) {
                 throw e;
             }
             response.resetBuffer();
-            Problem.of(500, "UNEXPECTED").write(response, json);
+            answer.write(response, json);
         } finally {
             MDC.remove(RequestId.LOG_KEY);
         }

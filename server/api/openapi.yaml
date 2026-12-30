@@ -80,6 +80,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /auth/pin:
     post:
       operationId: setPin
@@ -112,6 +113,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /auth/pin/verify:
     post:
       operationId: verifyPin
@@ -138,6 +140,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /auth/refresh:
     post:
       operationId: refresh
@@ -155,6 +158,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /auth/select-shop:
     post:
       operationId: selectShop
@@ -184,6 +188,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /auth/logout:
     post:
       operationId: logout
@@ -205,6 +210,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /me:
     get:
       operationId: getMe
@@ -220,6 +226,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /settings:
     get:
       operationId: getSettings
@@ -235,6 +242,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     patch:
       operationId: changeSettings
       summary: Change the shop's settings
@@ -257,6 +265,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
         "409": { $ref: "#/components/responses/Conflict" }
   /settings/carats:
     get:
@@ -273,6 +282,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: addCarat
       summary: Add a carat
@@ -296,6 +306,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /settings/carats/{id}:
     patch:
       operationId: changeCarat
@@ -324,6 +335,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /settings/categories:
     get:
       operationId: listCategories
@@ -339,6 +351,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: addCategory
       summary: Add an ornament type
@@ -362,6 +375,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /settings/categories/{id}:
     patch:
       operationId: changeCategory
@@ -389,6 +403,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /settings/tax-rules:
     get:
       operationId: listTaxRules
@@ -404,6 +419,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: addTaxRule
       summary: Set a GST rate from a date
@@ -427,6 +443,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /users:
     get:
       operationId: listUsers
@@ -442,6 +459,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: addUser
       summary: Add a person to the shop
@@ -466,6 +484,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /users/{id}:
     patch:
       operationId: changeUser
@@ -494,6 +513,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /users/{id}/sign-out:
     post:
       operationId: signOutUser
@@ -509,6 +529,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /platform/plans:
     get:
       operationId: listPlans
@@ -524,6 +545,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: addPlan
       summary: Add a plan
@@ -547,6 +569,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /platform/plans/{id}:
     patch:
       operationId: changePlan
@@ -575,6 +598,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /platform/shops:
     get:
       operationId: listShops
@@ -596,6 +620,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: createShop
       summary: Create a shop and its owner
@@ -622,6 +647,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /platform/shops/{id}:
     patch:
       operationId: changeShop
@@ -651,6 +677,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /platform/shops/{id}/owner:
     patch:
       operationId: changeOwnerNumber
@@ -676,6 +703,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /rates:
     get:
       operationId: listRates
@@ -698,6 +726,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: enterRate
       summary: Enter today's rate for a carat
@@ -723,6 +752,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /rates/current:
     get:
       operationId: currentRates
@@ -739,6 +769,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /customers:
     get:
       operationId: listCustomers
@@ -759,6 +790,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: addCustomer
       summary: Add a customer
@@ -785,6 +817,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /customers/{id}:
     get:
       operationId: readCustomer
@@ -804,6 +837,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     patch:
       operationId: changeCustomer
       summary: Change a customer
@@ -830,6 +864,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /customers/{id}/jobs:
     get:
       operationId: listCustomerJobs
@@ -851,6 +886,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /customers/{id}/merge:
     post:
       operationId: mergeCustomer
@@ -880,6 +916,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /customers/{id}/hide:
     post:
       operationId: hideCustomer
@@ -910,6 +947,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /search:
     get:
       operationId: search
@@ -929,6 +967,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /calculations/preview:
     post:
       operationId: previewPrice
@@ -955,6 +994,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders:
     get:
       operationId: listOrders
@@ -979,6 +1019,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: createOrder
       summary: Make an estimate
@@ -1006,6 +1047,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}:
     get:
       operationId: readOrder
@@ -1026,6 +1068,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     patch:
       operationId: changeDraft
       summary: Change a draft
@@ -1054,6 +1097,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/confirm:
     post:
       operationId: bookOrder
@@ -1084,6 +1128,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/cancel:
     post:
       operationId: cancelOrder
@@ -1114,6 +1159,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/items:
     post:
       operationId: addItem
@@ -1144,6 +1190,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/items/{itemId}:
     patch:
       operationId: changeItem
@@ -1173,6 +1220,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/items/{itemId}/estimates:
     post:
       operationId: addEstimate
@@ -1204,6 +1252,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/items/{itemId}/cancel:
     post:
       operationId: cancelItem
@@ -1235,6 +1284,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/items/{itemId}/assign:
     post:
       operationId: giveWork
@@ -1264,6 +1314,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/items/{itemId}/progress:
     post:
       operationId: addProgress
@@ -1295,6 +1346,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /jobs/assigned:
     get:
       operationId: listWork
@@ -1315,6 +1367,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /jobs/assigned/{itemId}:
     get:
       operationId: readWork
@@ -1334,6 +1387,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /users/goldsmiths:
     get:
       operationId: listGoldsmiths
@@ -1349,6 +1403,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/items/{itemId}/complete:
     post:
       operationId: completeItem
@@ -1380,6 +1435,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/items/{itemId}/reprice:
     post:
       operationId: repriceItem
@@ -1411,6 +1467,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /payments:
     get:
       operationId: listPayments
@@ -1435,6 +1492,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: takePayment
       summary: Take a payment
@@ -1463,6 +1521,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /old-gold:
     get:
       operationId: listOldGold
@@ -1485,6 +1544,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: takeOldGold
       summary: Take old gold as a payment
@@ -1513,6 +1573,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /invoices:
     get:
       operationId: listInvoices
@@ -1536,6 +1597,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
     post:
       operationId: issueInvoice
       summary: Issue the bill of a finished order
@@ -1564,6 +1626,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /invoices/{id}:
     get:
       operationId: getInvoice
@@ -1584,6 +1647,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /invoices/{id}/cancel:
     post:
       operationId: cancelInvoice
@@ -1614,6 +1678,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /orders/{id}/deliver:
     post:
       operationId: deliverOrder
@@ -1644,6 +1709,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /payments/{id}/refund:
     post:
       operationId: refundPayment
@@ -1674,6 +1740,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
   /payments/{id}/reverse:
     post:
       operationId: reversePayment
@@ -1704,6 +1771,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "429": { $ref: "#/components/responses/TooMany" }
         "500": { $ref: "#/components/responses/Unexpected" }
+        "503": { $ref: "#/components/responses/Busy" }
 
 components:
   securitySchemes:
@@ -1862,13 +1930,25 @@ components:
             TOO_MANY_REQUESTS:
               value: {"code":"TOO_MANY_REQUESTS","status":429,"params":{"retryAfterSeconds":30},"fields":{},"requestId":"4f1c9a7be02d5836"}
     SmsUnavailable:
-      description: No more SMS can be sent today
+      description: No more SMS can be sent today, or the server is busy as in `Busy`
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           examples:
+            BUSY:
+              value: {"code":"BUSY","status":503,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
             SMS_UNAVAILABLE:
               value: {"code":"SMS_UNAVAILABLE","status":503,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
+    Busy:
+      description: |
+        Others were working with the same records for too long. Nothing was saved: send the same request again after a
+        moment, with the same `Idempotency-Key` if it had one. Only a try of a PIN or OTP may already have been counted.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            BUSY:
+              value: {"code":"BUSY","status":503,"params":{},"fields":{},"requestId":"4f1c9a7be02d5836"}
     Unexpected:
       description: A fault in the server. Give the request number to support.
       content:
@@ -1937,6 +2017,7 @@ components:
             - PAN_NEEDED
             - TOO_MANY_REQUESTS
             - SMS_UNAVAILABLE
+            - BUSY
             - UNEXPECTED
         status: { type: integer }
         params:

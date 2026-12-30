@@ -6,6 +6,8 @@ import app.jewel.shared.access.Open;
 import app.jewel.shared.access.RequiresRole;
 import app.jewel.shared.access.SignedIn;
 import app.jewel.testsupport.HttpTest;
+import app.jewel.testsupport.TestDb;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +18,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 class PipelineTest extends HttpTest {
@@ -79,6 +83,19 @@ class PipelineTest extends HttpTest {
         Response r = call("GET", "/test/fail", null, null);
         assertProblem(r, 500, "UNEXPECTED");
         assertThat(r.body()).doesNotContain("secret");
+    }
+
+    /** Every call can wait for its session, before it reaches a controller. */
+    @Test
+    void aLongWaitForTheSessionIsBusy() {
+        String owner = newShop().owner();
+        clock.advance(Duration.ofMinutes(10)); // so that the session is marked as seen again
+        Response r = new TransactionTemplate(new DataSourceTransactionManager(TestDb.get().owner())).execute(s -> {
+            db.sql("select 1 from session for update").query().listOfRows();
+            return me(owner);
+        });
+        assertProblem(r, 503, "BUSY");
+        assertThat(me(owner).status()).isEqualTo(200);
     }
 
     @Test

@@ -144,7 +144,7 @@ class NewShopTest extends HttpTest {
                 insert.setString(1, ownerMobile);
                 insert.executeUpdate();
             }
-            refused(create(key), 500, "UNEXPECTED"); // adding the owner waits for the other one, then gives up
+            refused(create(key), 503, "BUSY"); // adding the owner waits for the other one, then gives up
             other.rollback();
         }
         for (String table : List.of("tenant", "subscription", "shop_settings", "carat", "membership", "platform_audit")) {

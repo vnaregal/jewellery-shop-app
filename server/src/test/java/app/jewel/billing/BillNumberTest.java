@@ -2,10 +2,13 @@ package app.jewel.billing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.jewel.shared.tenant.PlainTx;
+import app.jewel.testsupport.TestDb;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -36,6 +39,24 @@ class BillNumberTest extends BillingTest {
         assertThat(answers.stream().filter(r -> r.status() == 201).map(r -> text(r.json(), "number")))
                 .containsExactlyInAnyOrderElementsOf(
                         IntStream.rangeClosed(4, 33).mapToObj(n -> "INV/%s/%04d".formatted(year, n)).toList());
+    }
+
+    /** The bills before it are slow, so this one gives up. Nothing of it is kept, so the same request can be sent again. */
+    @Test
+    void waitedTooLong() {
+        var body = fields("jobId", text(finished(), "id"), "expectedTotal", "123534.00");
+        UUID key = UUID.randomUUID();
+        String year = Numbering.financialYear(today());
+        Response busy = new PlainTx(TestDb.get().app()).run(c -> {
+            c.sql("select pg_advisory_xact_lock(hashtext(:shop), hashtext(:series))").param("shop", shop.id().toString())
+                    .param("series", "INVOICE " + year).query().singleRow();
+            return save(INVOICES, staff.token(), key, body);
+        });
+        refused(busy, 503, "BUSY");
+        assertThat(count("invoice")).isZero();
+        Response again = save(INVOICES, staff.token(), key, body);
+        done(again, 201);
+        assertThat(text(again.json(), "number")).isEqualTo("INV/" + year + "/0001");
     }
 
     /** The year ends at midnight in India, not at midnight UTC. */
