@@ -34,6 +34,7 @@ class StartupTest {
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Calcutta"));
         try (var context = start(Map.of("jewel.platform-admin-mobile", "98000 00002"))) {
             assertThat(context.isRunning()).isTrue();
+            assertThat(context.getEnvironment().getProperty("jewel.records.keep-years")).as("usual number of years").isEqualTo("8");
             assertThat(TimeZone.getDefault().getID()).isEqualTo("UTC");
             assertThat(JdbcClient.create(TestDb.get().owner())
                     .sql("select count(*) from app_user where is_platform_admin").query(Integer.class).single())
@@ -58,5 +59,14 @@ class StartupTest {
     void refusesToStartWithoutKeys() {
         assertThatThrownBy(() -> start(Map.of("jewel.keys.pin.current", "9")).close())
                 .hasStackTraceContaining("jewel.keys.pin");
+    }
+
+    /** A wrong value would destroy records too early, or keep them for ever. */
+    @Test
+    void refusesAWrongNumberOfYears() {
+        for (String wrong : new String[] {"6", "31", "x"}) {
+            assertThatThrownBy(() -> start(Map.of("jewel.records.keep-years", wrong)).close()).as(wrong)
+                    .hasStackTraceContaining("jewel.records.keep-years");
+        }
     }
 }

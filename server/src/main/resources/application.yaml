@@ -54,5 +54,9 @@ jewel:
   review:
     mobile: ""
     code: ""
+  records:
+    # So many financial years after its last bill, payment or handover, an order of a customer whose details were hidden
+    # loses the rest of them. From 7 to 30. What is erased cannot come back.
+    keep-years: 8
   cleaning:
     enabled: true
