@@ -17,7 +17,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class Merging {
 
-    private record Merged(UUID duplicateId, int jobsMoved) {
+    /** With the orders by name: nothing else says which were the duplicate's, if the merge was wrong. */
+    private record Merged(UUID duplicateId, List<UUID> jobsMoved) {
     }
 
     private final Closing closing;
@@ -44,7 +45,7 @@ public class Merging {
         List<Job> moved = theirs.stream().filter(j -> j.customerId().equals(duplicateId)).toList();
         jobs.moveTo(tx, moved, keptId);
         audit.record(tx, person.tenantId(), person.membershipId(), "CUSTOMERS_MERGED", "customer", keptId, null,
-                new Merged(duplicateId, moved.size()), null);
+                new Merged(duplicateId, moved.stream().map(Job::id).toList()), null);
         return pages.read(tx, keptId);
     }
 }

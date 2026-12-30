@@ -2524,7 +2524,7 @@ components:
           type: object
           additionalProperties: false
           required: [owes, dueLater, shopOwes]
-          description: Estimates and cancelled orders do not count.
+          description: Estimates do not count. A cancelled order counts only when the shop still owes money for it.
           properties:
             owes: { $ref: "#/components/schemas/Money", description: To pay on orders that were handed over. }
             dueLater: { $ref: "#/components/schemas/Money", description: To pay on orders that are booked and not handed over. }

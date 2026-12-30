@@ -122,7 +122,8 @@ class BookingTest extends OrderTest {
         IntStream.range(0, 20).forEach(i -> drafts.add(Map.entry(draft(item()), i % 4 == 0 ? "1.00" : "118862.00")));
         List<Response> answers = atOnce(20, () -> {
             var next = drafts.remove();
-            return confirm(next.getKey(), next.getValue());
+            return saveNewWhenBusyAgain(path(next.getKey()) + "/confirm", staff.token(),
+                    body(next.getKey().path("version").asInt(), "expectedTotal", next.getValue()));
         });
         assertThat(answers.stream().filter(r -> r.status() == 200).map(r -> text(r.json(), "number")))
                 .containsExactlyInAnyOrderElementsOf(IntStream.rangeClosed(1001, 1015).mapToObj(n -> "ORD-" + n).toList());

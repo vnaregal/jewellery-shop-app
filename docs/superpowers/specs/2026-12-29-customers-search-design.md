@@ -113,8 +113,8 @@ merged or hidden at that moment.
 - `GET /customers/{id}` gains `mergedIntoId`, `hidden` and `money`:
   - `owes`: due on orders that were handed over
   - `dueLater`: due on orders that are booked and not handed over yet
-  - `shopOwes`: what the shop owes the customer
-  - Estimates and cancelled orders count in none of them. A merged record shows 0 and leads to the kept one.
+  - `shopOwes`: what the shop owes the customer, also on a cancelled order whose refund was reversed
+  - Estimates count in none of them, and cancelled orders only in `shopOwes`. A merged record shows 0 and leads to the kept one.
 - `GET /customers/{id}/jobs`, newest first, in pages: `id`, `type`, `number`, `status`, `businessDate`, `total`, `due`,
   `estimated`. The amounts come from the view `job_balance`, as everywhere. For an estimate `due` is null.
 - Changing a merged or hidden record gives `CUSTOMER_CLOSED`.
@@ -130,7 +130,8 @@ merged or hidden at that moment.
 | Name, or part of a mobile number | Customers, exactly as the customer list does |
 | `1001`, `ORD-1001`, `ord 1001` | The order ORD-1001 |
 | `12`, `0012` | Bills, receipts and refunds with the number 0012 in any year, newest first |
-| `26-27/12`, `INV/26-27/0012` | Only that year, and with letters only that kind |
+| `26-27/12`, `INV/26-27/0012`, `inv 26-27 12` | Only that year, and with letters only that kind |
+| `A1/12`, `a1 12` | Bills with the prefix A1 |
 
 - Digits are looked up both ways: `9812` finds mobile numbers and documents. Letter case, spaces and leading zeros do not
   matter. Numbers must match as a whole: `12` does not find 0112.

@@ -134,6 +134,16 @@ public abstract class OrderTest extends HttpTest {
         return save(path, token, UUID.randomUUID(), body);
     }
 
+    /** As the app does: when others took too long, the same request with the same key goes again. For many calls at one moment. */
+    protected Response saveNewWhenBusyAgain(String path, String token, Object body) {
+        UUID key = UUID.randomUUID();
+        Response r = save(path, token, key, body);
+        for (int again = 0; again < 5 && r.code().equals("BUSY"); again++) {
+            r = save(path, token, key, body);
+        }
+        return r;
+    }
+
     /** One of the item calls, with the version the item has in {@code order}. */
     protected Response change(JsonNode order, int item, String call, String token, Object... fields) {
         JsonNode i = order.path("items").path(item);

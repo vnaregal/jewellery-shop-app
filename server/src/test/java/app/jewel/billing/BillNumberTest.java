@@ -16,7 +16,11 @@ import tools.jackson.databind.JsonNode;
 
 class BillNumberTest extends BillingTest {
 
-    /** AC-12: no repeat, and a bill that fails leaves no gap. Three bills go before, because the first ones after a start are slow. */
+    /**
+     * AC-12: no repeat, and a bill that fails leaves no gap. On a slow computer some wait too long: they are sent again, as
+     * the app does.
+     * Three bills go before, because the first ones after a start are slow.
+     */
     @Test
     void fortyAtTheSameMoment() {
         for (int i = 0; i < 3; i++) {
@@ -32,7 +36,8 @@ class BillNumberTest extends BillingTest {
         AtomicInteger next = new AtomicInteger();
         List<Response> answers = atOnce(40, () -> {
             int i = next.getAndIncrement();
-            return bill(orders.get(i), i % 4 == 0 ? "1.00" : "118862.00");
+            return saveNewWhenBusyAgain(INVOICES, staff.token(),
+                    fields("jobId", text(orders.get(i), "id"), "expectedTotal", i % 4 == 0 ? "1.00" : "118862.00"));
         });
         assertThat(answers.stream().filter(r -> r.status() != 201)).hasSize(10).allMatch(r -> r.code().equals("TOTAL_CHANGED"));
         String year = Numbering.financialYear(today());

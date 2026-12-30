@@ -67,6 +67,20 @@ class CustomerPageTest extends DirectoryTest {
         isRow(rows.path(5), draft, "DRAFT", "118862.00", null, true);
     }
 
+    /** The refund did not arrive. The order is over, and the shop still has the money. */
+    @Test
+    void refundOfACancelledOrderReversed() {
+        JsonNode customer = customer("Asha", null);
+        JsonNode order = book(orderFor(customer));
+        paid(order, "UPI", "5000");
+        done(saveNew(path(order) + "/cancel", shop.owner(), body(read(order).path("version").asInt(), "reason", "Not wanted",
+                "refundAmount", "5000", "keepAmount", "0", "refundMethod", "UPI")), 200);
+        owed(customer, "0.00", "0.00", "0.00");
+        String refund = text(call("GET", PAYMENTS + "?jobId=" + text(order, "id"), staff.token(), null).json(), "items", "0", "id");
+        done(saveNew(PAYMENTS + "/" + refund + "/reverse", shop.owner(), fields("reason", "It came back")), 201);
+        owed(customer, "0.00", "0.00", "5000.00");
+    }
+
     @Test
     void nothingYet() {
         JsonNode customer = customer("Asha", null);

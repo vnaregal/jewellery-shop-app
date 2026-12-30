@@ -66,10 +66,10 @@ public class JobStore {
     public Money money(JdbcClient tx, UUID customerId) {
         return tx.sql("""
                 select coalesce(sum(b.due) filter (where b.due > 0 and j.status = 'DELIVERED'), 0.00) as owes,
-                       coalesce(sum(b.due) filter (where b.due > 0 and j.status <> 'DELIVERED'), 0.00) as due_later,
+                       coalesce(sum(b.due) filter (where b.due > 0 and j.status not in ('DELIVERED', 'CANCELLED')), 0.00) as due_later,
                        coalesce(-sum(b.due) filter (where b.due < 0), 0.00) as shop_owes
                 from job j join job_balance b on b.job_id = j.id
-                where j.customer_id = :customer and j.status not in ('DRAFT', 'CANCELLED')
+                where j.customer_id = :customer and j.status <> 'DRAFT'
                 """).param("customer", customerId)
                 .query((r, n) -> new Money(r.getBigDecimal("owes"), r.getBigDecimal("due_later"), r.getBigDecimal("shop_owes"))).single();
     }

@@ -109,7 +109,11 @@ class MergeTest extends DirectoryTest {
             assertThat(a.entityId()).hasToString(text(kept, "id"));
             assertThat(a.byMember()).isEqualTo(shop.ownerId());
             assertThat(a.before()).isEmpty();
-            assertThat(a.after().toString()).isEqualTo("{\"jobsMoved\":3,\"duplicateId\":\"" + text(duplicate, "id") + "\"}");
+            assertThat(a.after().propertyNames()).containsExactlyInAnyOrder("duplicateId", "jobsMoved"); // never a detail
+            assertThat(text(a.after(), "duplicateId")).isEqualTo(text(duplicate, "id"));
+            // Without them nobody could undo a wrong merge by hand.
+            assertThat(a.after().path("jobsMoved").valueStream().map(j -> j.asString("")))
+                    .containsExactlyInAnyOrder(text(estimate, "id"), text(open, "id"), text(sold, "id"));
         });
     }
 

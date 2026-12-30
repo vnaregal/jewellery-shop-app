@@ -19,8 +19,14 @@ record DocumentNumber(String letters, String year, String digits) {
             "(?:(?<any>[A-Z0-9]{1,3})(?:/(?=[0-9]{2}-[0-9]{2}/)|(?<=[A-Z][0-9]{0,2})[-/])|(?<only>[A-Z]{1,3}))?"
                     + "(?:(?<year>[0-9]{2}-[0-9]{2})/)?0*(?<digits>[0-9]{1,9})");
 
+    /** A space can stand for a separator, as in A1 12. When that makes no number, it means nothing, as in 10 01. */
     static Optional<DocumentNumber> parse(String typed) {
-        Matcher m = FORMAT.matcher(typed.replaceAll("\\s", "").toUpperCase(Locale.ROOT));
+        String text = typed.strip().toUpperCase(Locale.ROOT).replaceAll("\\s*([-/])\\s*", "$1");
+        return read(text.replaceAll("\\s+", "/")).or(() -> read(text.replaceAll("\\s", "")));
+    }
+
+    private static Optional<DocumentNumber> read(String text) {
+        Matcher m = FORMAT.matcher(text);
         return m.matches()
                 ? Optional.of(new DocumentNumber(m.group("any") == null ? m.group("only") : m.group("any"), m.group("year"),
                         m.group("digits")))
